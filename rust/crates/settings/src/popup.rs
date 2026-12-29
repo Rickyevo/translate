@@ -16,6 +16,12 @@ use translate_shared::diff::{word_diff, DiffSpan};
 slint::slint! {
     import { ScrollView } from "std-widgets.slint";
 
+    export struct CardDefRow {
+        pos: string,
+        primary: string,
+        extra: string,
+    }
+
     export struct EngineCardData {
         id: string,
         name: string,
@@ -27,10 +33,13 @@ slint::slint! {
         deferred: bool,
         error: string,
         text: string,
+        headline: string,
         phonetics: string,
         defs-text: string,
+        defs: [CardDefRow],
         inflections: string,
         examples-text: string,
+        examples: [string],
         collapsed: bool,
     }
 
@@ -548,9 +557,6 @@ slint::slint! {
                                     VerticalLayout {
                                         padding: 14px; spacing: 8px;
                                         Text { text: is-zh ? "多引擎对照翻译" : "Multi-engine translate"; font-size: 13px; font-weight: 600; color: c-fg2; }
-                                        Text { text: is-zh ? "• 输入单词、短语或句子后按 Ctrl+Enter 立即并行翻译" : "• Type text and press Ctrl+Enter to translate across engines"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "• 引擎顺序与 AI 自动调用可在「设置 → 弹窗引擎」中调整" : "• Customize engine order & AI auto-run in Settings → Popup Engines"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "• 存词时自动先匹配本地 770k 词库补全音标、考纲与释义" : "• Saving a word auto-enriches phonetics, tags, and definitions locally"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                         HorizontalLayout {
                                             spacing: 6px; alignment: start; padding-top: 2px;
                                             Rectangle {
@@ -634,7 +640,7 @@ slint::slint! {
                                                 if !card.loading && card.deferred: HorizontalLayout {
                                                     alignment: space-between; spacing: 8px;
                                                     Text {
-                                                        text: is-zh ? "已省去自动调用，点击按需翻译" : "Auto-run is off to save API cost";
+                                                        text: is-zh ? "AI 按需调用" : "Auto-run off";
                                                         font-size: 12px; color: c-fg3; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap;
                                                     }
                                                     VerticalLayout {
@@ -663,23 +669,68 @@ slint::slint! {
                                                 }
                                                 if !card.loading && !card.deferred && card.ok && !card.skipped && card.phonetics != "": Text {
                                                     text: card.phonetics;
-                                                    font-size: 12px; color: c-fg3; wrap: word-wrap;
+                                                    font-size: 11px; color: c-fg3; wrap: word-wrap;
                                                 }
-                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.defs-text != "": Text {
-                                                    text: card.defs-text;
-                                                    font-size: 13px; color: c-fg; wrap: word-wrap;
+                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.headline != "": Text {
+                                                    text: card.headline;
+                                                    font-size: 13px; font-weight: 600; color: c-fg; wrap: word-wrap;
                                                 }
-                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.defs-text == "" && card.text != "": Text {
+                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.defs.length > 0: VerticalLayout {
+                                                    spacing: 4px;
+                                                    for df in card.defs: HorizontalLayout {
+                                                        spacing: 7px; alignment: start;
+                                                        if df.pos != "": VerticalLayout {
+                                                            alignment: start;
+                                                            padding-top: 1px;
+                                                            Rectangle {
+                                                                height: 17px; border-radius: 4px; background: c-accent-soft;
+                                                                HorizontalLayout {
+                                                                    padding-left: 5px; padding-right: 5px;
+                                                                    Text {
+                                                                        text: df.pos;
+                                                                        font-size: 10px; font-weight: 600; color: c-accent-text;
+                                                                        vertical-alignment: center;
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        VerticalLayout {
+                                                            horizontal-stretch: 1; spacing: 1px;
+                                                            Text {
+                                                                text: df.primary;
+                                                                font-size: 13px; font-weight: 600; color: c-fg;
+                                                                wrap: word-wrap;
+                                                            }
+                                                            if df.extra != "": Text {
+                                                                text: df.extra;
+                                                                font-size: 12px; color: c-fg3;
+                                                                wrap: word-wrap;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.defs.length == 0 && card.defs-text == "" && card.text != "": Text {
                                                     text: card.text;
                                                     font-size: 13px; color: c-fg; wrap: word-wrap;
                                                 }
                                                 if !card.loading && !card.deferred && card.ok && !card.skipped && card.inflections != "": Text {
-                                                    text: (is-zh ? "变形：" : "Forms: ") + card.inflections;
-                                                    font-size: 12px; color: c-fg3; wrap: word-wrap;
+                                                    text: (is-zh ? "词形：" : "Forms: ") + card.inflections;
+                                                    font-size: 11px; color: c-fg3; wrap: word-wrap;
                                                 }
-                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.examples-text != "": Text {
-                                                    text: card.examples-text;
-                                                    font-size: 12px; color: c-fg2; wrap: word-wrap;
+                                                if !card.loading && !card.deferred && card.ok && !card.skipped && card.examples.length > 0: VerticalLayout {
+                                                    spacing: 2px; padding-top: 2px;
+                                                    for ex[ei] in card.examples: HorizontalLayout {
+                                                        spacing: 5px; alignment: start;
+                                                        Text {
+                                                            text: (ei + 1) + ".";
+                                                            font-size: 11px; color: c-fg4;
+                                                        }
+                                                        Text {
+                                                            horizontal-stretch: 1;
+                                                            text: ex;
+                                                            font-size: 12px; color: c-fg2; wrap: word-wrap;
+                                                        }
+                                                    }
                                                 }
 
                                                 if !card.loading && !card.deferred && card.ok && !card.skipped: HorizontalLayout {
@@ -856,10 +907,6 @@ slint::slint! {
                                                     Text { text: source-text; font-size: 11px; color: c-fg2; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
                                                 }
                                             }
-                                            if lit-followups.length == 0: Text {
-                                                text: is-zh ? "针对这段文献或译文有小疑问（如术语取义、长难句拆分、论证逻辑）？直接在这里追问，不修改主译文。" : "Have a question about a term, sentence structure, or nuance? Ask here without altering the main translation.";
-                                                font-size: 12px; color: c-fg3; wrap: word-wrap;
-                                            }
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Rectangle {
@@ -917,11 +964,8 @@ slint::slint! {
                                     border-radius: 10px; background: c-surface;
                                     border-width: 1px; border-color: c-line-soft;
                                     VerticalLayout {
-                                        padding: 12px; spacing: 6px;
-                                        Text { text: is-zh ? "专注严谨译文，不丢失学术限定条件" : "One rigorous translation + term notes"; font-size: 12px; font-weight: 600; color: c-fg2; }
-                                        Text { text: is-zh ? "• 保持术语、证据强度、因果关系与数值单位完整准确" : "• Preserves terminology, qualifiers, causality, and units"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "• 自动提炼易误解或值得积累的关键术语，支持一键存词" : "• Extracts noteworthy terms with one-click saving to vocab"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "• 译完后可切到上方「追问栏」继续问细节，不影响主译文" : "• Switch to Follow-up above to ask details without overwriting the translation"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
+                                        padding: 12px; spacing: 4px;
+                                        Text { text: is-zh ? "严谨学术译文" : "Rigorous academic translation"; font-size: 12px; font-weight: 600; color: c-fg2; }
                                     }
                                 }
 
@@ -1127,9 +1171,6 @@ slint::slint! {
                                     VerticalLayout {
                                         padding: 14px; spacing: 8px;
                                         Text { text: is-zh ? "对照原意逐词批改" : "Word-level expression check"; font-size: 13px; font-weight: 600; color: c-fg2; }
-                                        Text { text: is-zh ? "1. 保留你原本的句式骨架，修正语法、用词与搭配" : "1. Preserves your sentence skeleton while fixing grammar & phrasing"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "2. 同时给出修正版、更自然、更书面、更简短四个版本" : "2. Generates Corrected, Natural, Formal, and Concise rewrites"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "3. 红删绿增对照修改，并附简短说明，可一键收藏表达" : "3. Highlights word-level diffs with brief notes and one-click starring"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                         HorizontalLayout {
                                             padding-top: 2px;
                                             alignment: start;
@@ -1401,11 +1442,33 @@ fn apply_lang(ui: &PopupApp, st: &mut PopupState, zh: bool) {
     push_cards(ui, &st.cards);
 }
 
+#[derive(Clone, Default)]
+struct CardEntry {
+    id: String,
+    name: String,
+    tag: String,
+    ms: String,
+    loading: bool,
+    ok: bool,
+    skipped: bool,
+    deferred: bool,
+    error: String,
+    text: String,
+    headline: String,
+    phonetics: String,
+    defs_text: String,
+    defs: Vec<(String, String, String)>,
+    inflections: String,
+    examples_text: String,
+    examples: Vec<String>,
+    collapsed: bool,
+}
+
 struct PopupState {
     zh: bool,
     detected_code: String,
     auto_copy_code: String,
-    cards: Vec<EngineCardData>,
+    cards: Vec<CardEntry>,
     followups: Vec<FollowUpItem>,
     pinned: bool,
     prac_versions: [String; 4],
@@ -1530,6 +1593,30 @@ fn render_followup_rich(raw: &str) -> slint::StyledText {
     }
 }
 
+fn build_card_defs(arr: &[Value]) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for d in arr {
+        let pos = d.get("pos").and_then(Value::as_str).unwrap_or("").trim();
+        let raw_m = d.get("meaning").and_then(Value::as_str).unwrap_or("").trim();
+        if raw_m.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = raw_m
+            .split(['；', ';'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let primary = parts.first().copied().unwrap_or(raw_m);
+        let extra = if parts.len() > 1 {
+            parts[1..].join("；")
+        } else {
+            String::new()
+        };
+        out.push((pos.to_string(), primary.to_string(), extra));
+    }
+    out
+}
+
 fn send_host(v: Value) {
     if let Ok(mut s) = serde_json::to_string(&v) {
         s.push('\n');
@@ -1538,8 +1625,42 @@ fn send_host(v: Value) {
     }
 }
 
-fn push_cards(ui: &PopupApp, cards: &[EngineCardData]) {
-    ui.set_cards(ModelRc::from(Rc::new(VecModel::from(cards.to_vec()))));
+fn push_cards(ui: &PopupApp, cards: &[CardEntry]) {
+    let ui_cards: Vec<EngineCardData> = cards
+        .iter()
+        .map(|c| EngineCardData {
+            id: c.id.as_str().into(),
+            name: c.name.as_str().into(),
+            tag: c.tag.as_str().into(),
+            ms: c.ms.as_str().into(),
+            loading: c.loading,
+            ok: c.ok,
+            skipped: c.skipped,
+            deferred: c.deferred,
+            error: c.error.as_str().into(),
+            text: c.text.as_str().into(),
+            headline: c.headline.as_str().into(),
+            phonetics: c.phonetics.as_str().into(),
+            defs_text: c.defs_text.as_str().into(),
+            defs: ModelRc::from(Rc::new(VecModel::from(
+                c.defs
+                    .iter()
+                    .map(|(p, pr, ex)| CardDefRow {
+                        pos: p.as_str().into(),
+                        primary: pr.as_str().into(),
+                        extra: ex.as_str().into(),
+                    })
+                    .collect::<Vec<_>>(),
+            ))),
+            inflections: c.inflections.as_str().into(),
+            examples_text: c.examples_text.as_str().into(),
+            examples: ModelRc::from(Rc::new(VecModel::from(
+                c.examples.iter().map(|s| s.as_str().into()).collect::<Vec<_>>(),
+            ))),
+            collapsed: c.collapsed,
+        })
+        .collect();
+    ui.set_cards(ModelRc::from(Rc::new(VecModel::from(ui_cards))));
 }
 
 fn show_toast(ui: &PopupApp, msg: &str) {
@@ -2065,26 +2186,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 .and_then(Value::as_array)
                                 .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
                                 .unwrap_or_default();
-                            let cards: Vec<EngineCardData> = engines
+                            let cards: Vec<CardEntry> = engines
                                 .iter()
                                 .map(|id| {
                                     let (name, tag) = engine_display(id, zh);
-                                    EngineCardData {
-                                        id: id.into(),
-                                        name: name.into(),
-                                        tag: tag.into(),
-                                        ms: "".into(),
+                                    CardEntry {
+                                        id: id.clone(),
+                                        name: name.to_string(),
+                                        tag: tag.to_string(),
                                         loading: true,
-                                        ok: false,
-                                        skipped: false,
-                                        deferred: false,
-                                        error: "".into(),
-                                        text: "".into(),
-                                        phonetics: "".into(),
-                                        defs_text: "".into(),
-                                        inflections: "".into(),
-                                        examples_text: "".into(),
-                                        collapsed: false,
+                                        ..Default::default()
                                     }
                                 })
                                 .collect();
@@ -2109,6 +2220,27 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("  "))
                                     .unwrap_or_default()
                                     .into();
+                                let def_rows = v
+                                    .get("defs")
+                                    .and_then(Value::as_array)
+                                    .map(|a| build_card_defs(a))
+                                    .unwrap_or_default();
+                                let dict_enriched = v.get("dictEnriched").and_then(Value::as_bool).unwrap_or(false);
+                                let raw_text = c.text.trim().to_string();
+                                let first_primary = def_rows
+                                    .first()
+                                    .map(|r| r.1.trim().to_string())
+                                    .unwrap_or_default();
+                                c.headline = if dict_enriched
+                                    && !raw_text.is_empty()
+                                    && !def_rows.is_empty()
+                                    && !raw_text.eq_ignore_ascii_case(&first_primary)
+                                {
+                                    raw_text
+                                } else {
+                                    String::new()
+                                };
+                                c.defs = def_rows;
                                 c.defs_text = v
                                     .get("defs")
                                     .and_then(Value::as_array)
@@ -2122,15 +2254,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                             .collect::<Vec<_>>()
                                             .join("\n")
                                     })
-                                    .unwrap_or_default()
-                                    .into();
-                                c.inflections = v.get("inflections").and_then(Value::as_str).unwrap_or("").into();
-                                c.examples_text = v
+                                    .unwrap_or_default();
+                                c.inflections = v.get("inflections").and_then(Value::as_str).unwrap_or("").to_string();
+                                let ex_vec: Vec<String> = v
                                     .get("examples")
                                     .and_then(Value::as_array)
-                                    .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"))
-                                    .unwrap_or_default()
-                                    .into();
+                                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                                    .unwrap_or_default();
+                                c.examples_text = ex_vec.join("\n");
+                                c.examples = ex_vec;
                                 if c.skipped {
                                     c.collapsed = true;
                                 }
@@ -2256,5 +2388,21 @@ mod tests {
         let plain = strip_markdown_plain(sample);
         assert!(plain.contains("• 任务:"));
         assert!(!plain.contains("**"));
+    }
+
+    #[test]
+    fn builds_pot_style_card_def_rows() {
+        let arr = vec![
+            json!({"pos": "adj.", "meaning": "凭经验的；以观察或实验为依据的; 经验主义的"}),
+            json!({"pos": "", "meaning": "实证的"}),
+        ];
+        let rows = build_card_defs(&arr);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].0, "adj.");
+        assert_eq!(rows[0].1, "凭经验的");
+        assert_eq!(rows[0].2, "以观察或实验为依据的；经验主义的");
+        assert_eq!(rows[1].0, "");
+        assert_eq!(rows[1].1, "实证的");
+        assert_eq!(rows[1].2, "");
     }
 }

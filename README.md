@@ -15,7 +15,7 @@ Real-time IME candidate translation for WeChat Input Method & Microsoft Pinyin, 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4)](#requirements)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[**Download v0.3.0**](https://github.com/Rickyevo/translate/releases/latest) ·
+[**Download v0.3.1**](https://github.com/Rickyevo/translate/releases/latest) ·
 [Quick start](#quick-start) ·
 [Features](#features) ·
 [Shortcuts](#keyboard-shortcuts) ·
@@ -40,7 +40,7 @@ Starting in **v0.3.0**, Translate has been rewritten in **pure Rust** as a singl
 | Area | Highlights |
 |---|---|
 | **Live IME Translation** | Shows translations under **WeChat Input Method** and **Microsoft Pinyin** candidates while you type. Insert with `Alt+1…9` or copy with `Alt+Shift+1…9` without losing focus. |
-| **Multi-engine Popup** | Selection (`Alt+Q`) and input (`Alt+W`) translation across **Bing Dict, Google, Bing, Tencent TransMart, Yandex** (keyless, system-proxy aware) and **on-demand AI** (off by default to save API cost). Customizable order, 9-language dropdown, and one-click line-break merging. |
+| **Multi-engine Popup** | Selection (`Alt+Q`) and input (`Alt+W`) translation across **Bing Dict, Google, Bing, Tencent TransMart, Yandex** (keyless, system-proxy aware, with automatic Google backup-source retry & a **Default to backup Google source** toggle) and **on-demand AI** (off by default to save API cost). Every single-word result renders as a structured dictionary entry card (phonetics, POS badge, bold primary meaning, secondary glosses, word forms, numbered examples). Customizable order, 9-language dropdown, and one-click line-break merging. |
 | **Literature & Follow-up Q&A** | One rigorous academic translation with term cards and one-click vocab saving, paired with a same-level **Follow-up** tab using native multi-turn `messages` (automatically anchored with the passage and translation, last 12 messages / 6 rounds) and rich Markdown rendering (bold, lists, inline code, selectable copy). |
 | **English Writing Check** | Compares your draft against your intended Chinese meaning with **Corrected / Natural / Formal / Concise** rewrites, word-level diff chips, and brief notes. |
 | **Offline Dictionary & Vocab** | Losslessly compressed **ECDICT (770,611 entries)** + **CC-CEDICT** via Windows `Cabinet.dll` LZMS with a hot prefix index and 6-block LRU cache (~34.7 MiB total package). Built-in SQLite library (`winsqlite3.dll`, zero external apps) keeps mastery status and ★ stars independent, auto-saves searched words, falls back to online lookup on offline miss, and exports CSV / Markdown. |

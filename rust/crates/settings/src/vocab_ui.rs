@@ -473,7 +473,7 @@ slint::slint! {
                                     Text {
                                         text: dict-mode
                                             ? (is-zh ? "1 词 = 1 条核心匹配" : "1 word = 1 core entry")
-                                            : (is-zh ? "● 生词 · ★ 收藏（点击切换）" : "● Vocab · ★ Star");
+                                            : (is-zh ? "● 生词 · ★ 收藏" : "● Vocab · ★ Star");
                                         font-size: 11px; color: c-fg3; vertical-alignment: center; overflow: elide;
                                         horizontal-stretch: 1;
                                     }
@@ -524,8 +524,8 @@ slint::slint! {
                                                     Text { text: is-zh ? "未找到匹配词条" : "No matching dictionary entry"; font-size: 12px; font-weight: 600; color: c-fg2; }
                                                     Text {
                                                         text: online-loading
-                                                            ? (is-zh ? "离线词库未收录，正在自动联网查询…" : "Not in offline dict — searching online…")
-                                                            : (is-zh ? "离线词库未收录该词（如小众大学、机构或新词），可重试「在线查词」或清空搜索。" : "Not found offline (e.g. proper nouns or new terms). Retry Online lookup or clear the search.");
+                                                            ? (is-zh ? "正在联网查询…" : "Searching online…")
+                                                            : (is-zh ? "离线词库未收录" : "Not in offline dictionary");
                                                         font-size: 11px; color: c-fg3; wrap: word-wrap;
                                                     }
                                                     HorizontalLayout {
@@ -620,7 +620,6 @@ slint::slint! {
                                                 VerticalLayout {
                                                     padding: 12px; spacing: 8px;
                                                     Text { text: is-zh ? "词库还没有记录" : "Your library is empty"; font-size: 12px; font-weight: 600; color: c-fg2; }
-                                                    Text { text: is-zh ? "试试先在内置词典里查几个高频词，或在翻译弹窗里一键存词（自动补全音标与释义）。" : "Try looking up a starter word in the offline dictionary, or save directly from the translation popup."; font-size: 11px; color: c-fg3; wrap: word-wrap; }
                                                     HorizontalLayout {
                                                         spacing: 5px; alignment: start;
                                                         for sw in ["university", "empirical", "paradigm"]: Rectangle {
@@ -739,15 +738,6 @@ slint::slint! {
                                                 TouchArea { mouse-cursor: pointer; clicked => { open-daily-word(); } }
                                             }
                                         }
-                                    }
-                                }
-                                Rectangle {
-                                    border-radius: 10px; background: c-app; border-width: 1px; border-color: c-line-soft;
-                                    VerticalLayout {
-                                        padding: 12px; spacing: 4px;
-                                        Text { text: is-zh ? "快捷提示" : "Quick tips"; font-size: 12px; font-weight: 600; color: c-fg2; }
-                                        Text { text: is-zh ? "• 顶部放大镜直查 770k 离线英汉 + 112k 汉英词典" : "• Click the search icon for 770k offline EN/ZH dictionary"; font-size: 11px; color: c-fg3; wrap: word-wrap; }
-                                        Text { text: is-zh ? "• Alt+Q 划词 / Alt+D 截图翻译，存词自动补全音标与释义" : "• Alt+Q / Alt+D auto-enrich saved words from local dictionary"; font-size: 11px; color: c-fg3; wrap: word-wrap; }
                                     }
                                 }
                             }

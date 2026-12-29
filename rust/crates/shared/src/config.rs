@@ -57,6 +57,8 @@ pub fn defaults() -> Map<String, Value> {
         .or_insert_with(|| json!(false));
     m.entry("googleMirror")
         .or_insert_with(|| json!("https://translate.google.com"));
+    m.entry("googleUseFallback")
+        .or_insert_with(|| json!(false));
     m.entry("clipboardMonitor").or_insert_with(|| json!(false));
     m.entry("autoCopy").or_insert_with(|| json!("off"));
     m.entry("trayClickAction")

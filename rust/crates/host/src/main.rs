@@ -557,6 +557,55 @@ impl Host {
         }
     }
 
+    fn build_word_dict_fallback(
+        &mut self,
+        text: &str,
+        detected: &str,
+        target: &str,
+        zh: bool,
+    ) -> Option<WordDictFallback> {
+        let trimmed = text.trim();
+        if !is_single_word_lookup(trimmed) {
+            return None;
+        }
+        let supported_pair = (detected == "en" && target == "zh-CN")
+            || (detected == "zh-CN" && target == "en");
+        if !supported_pair {
+            return None;
+        }
+        let d = self.local_dict.lookup_exact(trimmed)?;
+        let defs: Vec<Value> = translate_shared::dict::split_pos_lines(&d.translation)
+            .into_iter()
+            .take(6)
+            .filter(|(_, m)| !m.trim().is_empty())
+            .map(|(pos, meaning)| json!({ "pos": pos, "meaning": meaning }))
+            .collect();
+        if defs.is_empty() {
+            return None;
+        }
+        let phonetics = if d.phonetic.trim().is_empty() {
+            Vec::new()
+        } else {
+            let p = d.phonetic.trim();
+            vec![if p.starts_with('/') || p.starts_with('[') {
+                p.to_string()
+            } else {
+                format!("/{p}/")
+            }]
+        };
+        let inflections = translate_shared::dict::parse_exchange(&d.exchange, zh)
+            .into_iter()
+            .take(6)
+            .map(|(l, v)| format!("{l} {v}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        Some(WordDictFallback {
+            phonetics,
+            defs,
+            inflections,
+        })
+    }
+
     fn trigger_selection_translate(&self) {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -614,10 +663,12 @@ impl Host {
         }
         let copied_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mirror = config::get_s(&self.settings, "googleMirror", "https://translate.google.com").to_string();
+        let google_fallback = config::get_b(&self.settings, "googleUseFallback", false);
         let timeout_s = config::get_f(&self.settings, "timeout", 8.0).clamp(3.0, 30.0);
         let ai_auto = config::get_b(&self.settings, "aiAutoTranslate", false);
         let settings_snap = self.settings.clone();
         let seq_arc = self.popup_req_seq.clone();
+        let dict_fallback = self.build_word_dict_fallback(&text, detected, target, zh);
 
         for eng in engines {
             if eng == "ai" && !ai_auto {
@@ -639,8 +690,9 @@ impl Host {
             let copied_c = copied_flag.clone();
             let seq_c = seq_arc.clone();
             let settings_c = settings_snap.clone();
+            let dict_fb_c = dict_fallback.clone();
             std::thread::spawn(move || {
-                let msg = if eng == "ai" {
+                let mut msg = if eng == "ai" {
                     let (svc, key) = ai_tasks::resolve_ai_service(&settings_c);
                     match ai_tasks::ai_translate(&svc, &key, &text_c, target, timeout_s) {
                         Ok((out, ms)) => json!({
@@ -674,11 +726,14 @@ impl Host {
                         }
                     }
                 } else {
-                    let r = free::translate_engine(&eng, &text_c, detected, target, &mirror_c, timeout_s, zh);
+                    let r = free::translate_engine(&eng, &text_c, detected, target, &mirror_c, google_fallback, timeout_s, zh);
                     let mut v = serde_json::to_value(&r).unwrap_or_else(|_| json!({}));
                     v["type"] = json!("engineResult");
                     v
                 };
+                if let Some(fb) = dict_fb_c.as_ref() {
+                    enrich_engine_result_with_dict(&mut msg, fb);
+                }
                 if seq_c.load(Ordering::SeqCst) != seq {
                     return;
                 }
@@ -1338,10 +1393,11 @@ impl Host {
                 let settings_c = self.settings.clone();
                 let seq = self.popup_req_seq.load(Ordering::SeqCst);
                 let seq_arc = self.popup_req_seq.clone();
+                let dict_fb_c = self.build_word_dict_fallback(&text, detected, target, zh);
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     let (svc, key) = ai_tasks::resolve_ai_service(&settings_c);
-                    let res = match ai_tasks::ai_translate(&svc, &key, &text, target, timeout_s) {
+                    let mut res = match ai_tasks::ai_translate(&svc, &key, &text, target, timeout_s) {
                         Ok((out, ms)) => json!({
                             "type": "engineResult",
                             "engine": "ai",
@@ -1374,6 +1430,9 @@ impl Host {
                             })
                         }
                     };
+                    if let Some(fb) = dict_fb_c.as_ref() {
+                        enrich_engine_result_with_dict(&mut res, fb);
+                    }
                     if seq_arc.load(Ordering::SeqCst) == seq {
                         let _ = tx.send(Ev::PopupToFront(res));
                     }
@@ -1513,6 +1572,7 @@ impl Host {
                     return;
                 }
                 let mirror = config::get_s(&self.settings, "googleMirror", "https://translate.google.com").to_string();
+                let google_fallback = config::get_b(&self.settings, "googleUseFallback", false);
                 let timeout_s = config::get_f(&self.settings, "timeout", 8.0).clamp(3.0, 20.0);
                 let zh = resolve_lang(&self.ui_lang()) == "zh-CN";
                 let tx = self.tx.clone();
@@ -1524,16 +1584,16 @@ impl Host {
                     let q1 = query.clone();
                     let m1 = mirror.clone();
                     let h_dict = std::thread::spawn(move || {
-                        free::translate_engine("bing_dict", &q1, detected, target, &m1, timeout_s, zh)
+                        free::translate_engine("bing_dict", &q1, detected, target, &m1, google_fallback, timeout_s, zh)
                     });
                     let q2 = query.clone();
                     let m2 = mirror.clone();
                     let h_tr = std::thread::spawn(move || {
-                        let g = free::translate_engine("google", &q2, detected, target, &m2, timeout_s, zh);
+                        let g = free::translate_engine("google", &q2, detected, target, &m2, google_fallback, timeout_s, zh);
                         if g.ok && !g.skipped && !g.text.trim().is_empty() {
                             g
                         } else {
-                            let b = free::translate_engine("bing", &q2, detected, target, &m2, timeout_s, zh);
+                            let b = free::translate_engine("bing", &q2, detected, target, &m2, google_fallback, timeout_s, zh);
                             if b.ok && !b.skipped && !b.text.trim().is_empty() { b } else { g }
                         }
                     });
@@ -1822,6 +1882,58 @@ impl Host {
             let _ = std::process::Command::new(&self.o.exe).spawn();
         }
         log::info("exited cleanly");
+    }
+}
+
+#[derive(Clone)]
+struct WordDictFallback {
+    phonetics: Vec<String>,
+    defs: Vec<Value>,
+    inflections: String,
+}
+
+fn is_single_word_lookup(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() || t.chars().count() > 40 {
+        return false;
+    }
+    if t.contains(['.', '!', '?', '。', '！', '？', '\n', ';', '；', ',', '，']) {
+        return false;
+    }
+    t.split_whitespace().count() <= 2
+}
+
+fn enrich_engine_result_with_dict(msg: &mut Value, fb: &WordDictFallback) {
+    if !msg.get("ok").and_then(Value::as_bool).unwrap_or(false)
+        || msg.get("skipped").and_then(Value::as_bool).unwrap_or(false)
+        || msg.get("deferred").and_then(Value::as_bool).unwrap_or(false)
+    {
+        return;
+    }
+    let has_defs = msg
+        .get("defs")
+        .and_then(Value::as_array)
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
+    let has_phonetics = msg
+        .get("phonetics")
+        .and_then(Value::as_array)
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
+    let has_inflections = msg
+        .get("inflections")
+        .and_then(Value::as_str)
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    if !has_defs {
+        msg["defs"] = Value::Array(fb.defs.clone());
+        msg["dictEnriched"] = json!(true);
+    }
+    if !has_phonetics && !fb.phonetics.is_empty() {
+        msg["phonetics"] = json!(fb.phonetics);
+    }
+    if !has_inflections && !fb.inflections.is_empty() {
+        msg["inflections"] = json!(fb.inflections);
     }
 }
 

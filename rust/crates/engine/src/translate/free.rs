@@ -1,7 +1,7 @@
 //! Free keyless translation engines with WinHTTP system proxy support:
 //! - Bing Translate: updated auth-free Edge endpoint (`edge.microsoft.com/translate/translatetext`)
 //! - Bing Dict: `cn.bing.com/dict/search` HTML parser with automatic `dict.youdao.com/jsonapi_s` fallback
-//! - Google Translate: `translate.google.com/translate_a/single` (configurable mirror)
+//! - Google Translate: `translate.google.com/translate_a/single` with automatic backup fallback (`google.com.hk`, `client=at`, `clients5`)
 //! - Tencent TransMart: `transmart.qq.com/api/imt`
 //! - Yandex Translate: `translate.yandex.net/api/v1/tr.json/translate?srv=android`
 
@@ -124,6 +124,7 @@ pub fn translate_engine(
     from: &str,
     to: &str,
     google_mirror: &str,
+    google_use_fallback: bool,
     timeout_s: f64,
     zh: bool,
 ) -> FreeResult {
@@ -143,7 +144,7 @@ pub fn translate_engine(
     };
     let t0 = Instant::now();
     let res = match engine {
-        "google" => google_translate(text, from, to, google_mirror, timeout_s),
+        "google" => google_translate(text, from, to, google_mirror, google_use_fallback, timeout_s),
         "bing" => bing_translate(text, from, to, timeout_s),
         "bing_dict" => bing_dict_translate(text, timeout_s, zh),
         "transmart" => transmart_translate(text, from, to, timeout_s),
@@ -160,9 +161,9 @@ pub fn translate_engine(
         Err(e) => {
             let msg = if e.status == 429 && engine == "google" {
                 if zh {
-                    "HTTP 429 · 触发限流，可切换代理节点或在设置中配置镜像地址".into()
+                    "HTTP 429 · 主源与备用源均已重试失败".into()
                 } else {
-                    "HTTP 429 · Rate limited; switch proxy node or configure a mirror in Settings".into()
+                    "HTTP 429 · Primary and backup sources failed".into()
                 }
             } else if e.status == 429 {
                 if zh {
@@ -290,40 +291,166 @@ pub fn parse_google_response(v: &Value) -> FreeResult {
     r
 }
 
-fn google_translate(
-    text: &str,
-    from: &str,
-    to: &str,
-    mirror: &str,
-    timeout_s: f64,
-) -> Result<FreeResult, HttpError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum GoogleRouteKind {
+    Single,
+    Clients5,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GoogleRoute {
+    url: String,
+    kind: GoogleRouteKind,
+}
+
+fn normalize_google_base(mirror: &str) -> String {
     let mut base = mirror.trim().trim_end_matches('/').to_string();
     if base.is_empty() {
         base = "https://translate.google.com".into();
     } else if !base.starts_with("http://") && !base.starts_with("https://") {
         base = format!("https://{base}");
     }
-    let sl = google_code(from);
-    let tl = google_code(to);
-    let url = format!(
-        "{base}/translate_a/single?client=gtx&dt=t&dt=bd&dt=rm&dt=ex&ie=UTF-8&oe=UTF-8&sl={}&tl={}&hl={}&q={}",
-        enc(sl),
-        enc(tl),
-        enc(tl),
-        enc(text)
-    );
+    base
+}
+
+fn build_google_routes(
+    text: &str,
+    from: &str,
+    to: &str,
+    mirror: &str,
+    use_fallback: bool,
+) -> Vec<GoogleRoute> {
+    let base = normalize_google_base(mirror);
+    let sl = enc(google_code(from));
+    let tl = enc(google_code(to));
+    let q = enc(text);
+    let single_url = |host: &str, client: &str| {
+        format!(
+            "{host}/translate_a/single?client={client}&dt=t&dt=bd&dt=rm&dt=ex&ie=UTF-8&oe=UTF-8&sl={sl}&tl={tl}&hl={tl}&q={q}"
+        )
+    };
+    let primary = GoogleRoute {
+        url: single_url(&base, "gtx"),
+        kind: GoogleRouteKind::Single,
+    };
+    let hk_gtx = GoogleRoute {
+        url: single_url("https://translate.google.com.hk", "gtx"),
+        kind: GoogleRouteKind::Single,
+    };
+    let google_at = GoogleRoute {
+        url: single_url("https://translate.google.com", "at"),
+        kind: GoogleRouteKind::Single,
+    };
+    let clients5 = GoogleRoute {
+        url: format!("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl={sl}&tl={tl}&q={q}"),
+        kind: GoogleRouteKind::Clients5,
+    };
+    let ordered = if use_fallback {
+        vec![hk_gtx, google_at, clients5, primary]
+    } else {
+        vec![primary, hk_gtx, google_at, clients5]
+    };
+    let mut deduped = Vec::with_capacity(ordered.len());
+    for route in ordered {
+        if !deduped.iter().any(|r: &GoogleRoute| r.url == route.url) {
+            deduped.push(route);
+        }
+    }
+    deduped
+}
+
+pub fn parse_clients5_response(v: &Value) -> Result<FreeResult, HttpError> {
+    let arr = v.as_array().ok_or_else(|| HttpError::new("parse"))?;
+    let mut parts = Vec::new();
+    for item in arr {
+        if let Some(s) = item.as_str() {
+            if !s.is_empty() {
+                parts.push(s.to_string());
+            }
+        } else if let Some(sub) = item.as_array() {
+            if let Some(s) = sub.first().and_then(Value::as_str) {
+                if !s.is_empty() {
+                    parts.push(s.to_string());
+                }
+            }
+        }
+    }
+    let text = parts.join("").trim().to_string();
+    if text.is_empty() {
+        return Err(HttpError::new("parse"));
+    }
+    Ok(FreeResult {
+        engine: "google".into(),
+        ok: true,
+        text,
+        ..Default::default()
+    })
+}
+
+fn is_retryable_google_error(e: &HttpError) -> bool {
+    e.status == 429
+        || e.status == 403
+        || e.status >= 500
+        || matches!(e.kind.as_str(), "timeout" | "network" | "parse" | "empty")
+}
+
+fn google_translate(
+    text: &str,
+    from: &str,
+    to: &str,
+    mirror: &str,
+    use_fallback: bool,
+    timeout_s: f64,
+) -> Result<FreeResult, HttpError> {
+    let routes = build_google_routes(text, from, to, mirror, use_fallback);
     let mut headers = HashMap::new();
     headers.insert("Accept".into(), "application/json".into());
-    let (status, raw) = http::request_raw("GET", &url, &headers, None, None, timeout_s, Some(EDGE_UA))?;
-    if status >= 400 {
-        return Err(HttpError::with_status(
-            if status == 429 { "rate" } else { "http" },
-            status,
-            String::new(),
-        ));
+    let mut last_err = HttpError::new("network");
+    for (idx, route) in routes.iter().enumerate() {
+        let attempt_timeout = if idx + 1 < routes.len() {
+            timeout_s.min(4.5)
+        } else {
+            timeout_s
+        };
+        let attempt = (|| -> Result<FreeResult, HttpError> {
+            let (status, raw) = http::request_raw(
+                "GET",
+                &route.url,
+                &headers,
+                None,
+                None,
+                attempt_timeout,
+                Some(EDGE_UA),
+            )?;
+            if status >= 400 {
+                return Err(HttpError::with_status(
+                    if status == 429 { "rate" } else { "http" },
+                    status,
+                    String::new(),
+                ));
+            }
+            let v: Value = serde_json::from_slice(&raw).map_err(|_| HttpError::new("parse"))?;
+            let parsed = match route.kind {
+                GoogleRouteKind::Single => parse_google_response(&v),
+                GoogleRouteKind::Clients5 => parse_clients5_response(&v)?,
+            };
+            if parsed.text.trim().is_empty() && parsed.defs.is_empty() {
+                return Err(HttpError::new("empty"));
+            }
+            Ok(parsed)
+        })();
+        match attempt {
+            Ok(res) => return Ok(res),
+            Err(e) => {
+                let retry = is_retryable_google_error(&e);
+                last_err = e;
+                if !retry {
+                    break;
+                }
+            }
+        }
     }
-    let v: Value = serde_json::from_slice(&raw).map_err(|_| HttpError::new("parse"))?;
-    Ok(parse_google_response(&v))
+    Err(last_err)
 }
 
 pub fn parse_edge_direct_response(v: &Value) -> Result<FreeResult, HttpError> {
@@ -668,5 +795,32 @@ mod tests {
         assert_eq!(gr.text, "实证");
         assert_eq!(gr.phonetics, vec!["[imˈpirikəl]"]);
         assert_eq!(gr.examples, vec!["empirical evidence"]);
+    }
+
+    #[test]
+    fn parses_clients5_and_google_route_order() {
+        let c5_flat = json!(["经验轨迹预测"]);
+        assert_eq!(parse_clients5_response(&c5_flat).unwrap().text, "经验轨迹预测");
+        let c5_nested = json!([["经验轨迹预测", "en"]]);
+        assert_eq!(parse_clients5_response(&c5_nested).unwrap().text, "经验轨迹预测");
+        assert!(parse_clients5_response(&json!([])).is_err());
+
+        let normal = build_google_routes("hi", "en", "zh-CN", "https://translate.google.com", false);
+        assert_eq!(normal.len(), 4);
+        assert!(normal[0].url.starts_with("https://translate.google.com/translate_a/single?client=gtx"));
+        assert!(normal[1].url.starts_with("https://translate.google.com.hk/translate_a/single?client=gtx"));
+        assert!(normal[2].url.starts_with("https://translate.google.com/translate_a/single?client=at"));
+        assert!(normal[3].url.starts_with("https://clients5.google.com/translate_a/t?"));
+
+        let backup_first = build_google_routes("hi", "en", "zh-CN", "https://translate.google.com", true);
+        assert_eq!(backup_first.len(), 4);
+        assert!(backup_first[0].url.starts_with("https://translate.google.com.hk/translate_a/single?client=gtx"));
+        assert!(backup_first[3].url.starts_with("https://translate.google.com/translate_a/single?client=gtx"));
+
+        let dedup = build_google_routes("hi", "en", "zh-CN", "https://translate.google.com.hk/", false);
+        assert_eq!(dedup.len(), 3);
+        assert!(dedup[0].url.starts_with("https://translate.google.com.hk/translate_a/single?client=gtx"));
+        assert!(dedup[1].url.starts_with("https://translate.google.com/translate_a/single?client=at"));
+        assert!(dedup[2].url.starts_with("https://clients5.google.com/translate_a/t?"));
     }
 }

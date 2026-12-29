@@ -1427,8 +1427,8 @@ slint::slint! {
         in property <color> fg3;
         padding-left: 16px;
         padding-right: 16px;
-        padding-top: 14px;
-        padding-bottom: 4px;
+        padding-top: 12px;
+        padding-bottom: 6px;
         spacing: 16px;
         VerticalLayout {
             horizontal-stretch: 1;
@@ -1749,7 +1749,7 @@ slint::slint! {
         in-out property <string> pr-open-logs-lbl: "Open folder";
 
         // About
-        in-out property <string> ab-version: "Version 0.3.0 · MIT";
+        in-out property <string> ab-version: "Version 0.3.1 · MIT";
         in-out property <string> ab-updates: "Updates & release notes";
         in-out property <string> ab-report: "Report an issue";
         in-out property <string> ab-notices: "Third-party notices";
@@ -1777,6 +1777,7 @@ slint::slint! {
         in-out property <[string]> tray-click-options: ["Open Settings", "Input Translate", "Screenshot OCR", "Screenshot Translate", "Vocabulary", "None"];
         in-out property <[PopupEngineRow]> popup-engines: [];
         in-out property <string> google-mirror: "https://translate.google.com";
+        in-out property <bool> google-use-fallback: false;
         in-out property <bool> ai-override-on: false;
         in-out property <bool> ai-auto-translate: false;
         in-out property <bool> ocr-merge-lines: false;
@@ -2195,7 +2196,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "常用入口" : "Quick actions"; desc: is-zh ? "按需子进程打开，平时后台 0 额外内存" : "Opens on demand with zero idle RAM overhead"; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "常用入口" : "Quick actions"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 14px; spacing: 8px;
                                                 PButton {
@@ -2255,9 +2256,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; alignment: center; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: gen-count-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: gen-count-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 PSelect {
                                                     width: 72px; options: count-options; current-index <=> count-idx;
@@ -2270,9 +2270,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: gen-autostart-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: gen-autostart-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                 }
                                                 VerticalLayout {
                                                     alignment: center;
@@ -2289,7 +2288,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "弹窗与截图" : "Popup & Screenshot"; desc: is-zh ? "在任意应用里全局生效，点击按键即可重录，Backspace 可关闭" : "Global shortcuts across apps. Click to record, Backspace to clear."; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "弹窗与截图" : "Popup & Screenshot"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 8px;
                                                 VerticalLayout {
@@ -2341,7 +2340,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "输入法控制" : "Input method controls"; desc: gen-shortcuts-desc; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "输入法控制" : "Input method controls"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 8px;
                                                 VerticalLayout {
@@ -2384,7 +2383,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "译文栏显示时（全部可自定义）" : "While candidate panel is shown"; desc: is-zh ? "仅在打字弹出候选译文栏时生效，不冲突日常按键" : "Active only while typing with the panel visible. All keys customizable."; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "译文栏显示时" : "Candidate panel"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                 VerticalLayout { horizontal-stretch: 1; spacing: 2px; Text { text: is-zh ? "上屏译文（搭配数字键 1–9）" : "Insert translation (with 1–9)"; font-size: 13px; font-weight: 500; color: c-fg; } }
@@ -2466,14 +2465,10 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "剪贴板与自动化" : "Clipboard & Automation"; desc: is-zh ? "也可在系统托盘右键随时切换" : "Also toggleable from the system tray menu"; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "剪贴板与自动化" : "Clipboard & Automation"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "监听剪贴板自动翻译" : "Monitor clipboard"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "复制文本后自动弹出翻译窗口（默认关闭）" : "Open popup automatically after copying text (off by default)"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                Text { text: is-zh ? "监听剪贴板自动翻译" : "Monitor clipboard"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> clipboard-monitor; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
                                             Rectangle { height: 1px; background: c-line-soft; }
@@ -2489,11 +2484,7 @@ slint::slint! {
                                             SectionHeader { title: is-zh ? "弹窗行为与托盘" : "Popup & Tray Behavior"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "弹窗默认置顶" : "Pin popup on top by default"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "也可在弹窗右上角随时用图钉切换" : "Toggle anytime using the pin button in the popup header"; font-size: 12px; color: c-fg3; }
-                                                }
+                                                Text { text: is-zh ? "弹窗默认置顶" : "Pin popup on top by default"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> popup-pinned; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
                                             Rectangle { height: 1px; background: c-line-soft; }
@@ -2505,34 +2496,22 @@ slint::slint! {
                                             Rectangle { height: 1px; background: c-line-soft; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "截图 OCR 引擎" : "Screenshot OCR engine"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "离线免 Key · 调用系统自带 Windows.Media.Ocr，平时 0 额外内存" : "Offline & keyless via built-in Windows.Media.Ocr (zero idle RAM)"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                Text { text: is-zh ? "截图 OCR 引擎" : "Screenshot OCR engine"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout {
                                                     alignment: center;
-                                                    Rectangle { height: 22px; border-radius: 5px; background: c-sunken; HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: is-zh ? "内置" : "Built-in"; font-size: 12px; color: c-fg3; vertical-alignment: center; } } }
+                                                    Rectangle { height: 22px; border-radius: 5px; background: c-sunken; HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "Windows.Media.Ocr"; font-size: 12px; color: c-fg3; vertical-alignment: center; } } }
                                                 }
                                             }
                                             Rectangle { height: 1px; background: c-line-soft; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "OCR 识别合并换行（不换行）" : "Merge OCR line breaks"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "将多行识别结果合并为连续段落；英文断词连字符会自动连接，中文不加多余空格" : "Join multi-line OCR output into one paragraph (de-hyphenates English, no extra CJK spaces)"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                Text { text: is-zh ? "OCR 识别合并换行" : "Merge OCR line breaks"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> ocr-merge-lines; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
                                             Rectangle { height: 1px; background: c-line-soft; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "划词 / 剪贴板自动合并换行" : "Merge line breaks for selection & clipboard"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "PDF 或网页多行划词（Alt+Q）与剪贴板监听送入弹窗前自动合并硬换行并去断词" : "Join hard line breaks and de-hyphenate multi-line PDF/web text from Alt+Q and clipboard monitor"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                Text { text: is-zh ? "划词 / 剪贴板自动合并换行" : "Merge line breaks for selection & clipboard"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> selection-merge-lines; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
                                         }
@@ -2545,7 +2524,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: tr-service-title; desc: tr-service-desc; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: tr-service-title; fg: c-fg; fg3: c-fg3; }
 
                                             if local-only: HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px;
@@ -2584,9 +2563,8 @@ slint::slint! {
                                                     padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                     opacity: local-only ? 0.5 : 1.0;
                                                     VerticalLayout {
-                                                        horizontal-stretch: 1; spacing: 2px;
+                                                        horizontal-stretch: 1; alignment: center;
                                                         Text { text: tr-format-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                        Text { text: tr-format-desc; font-size: 12px; color: c-fg3; }
                                                     }
                                                     PSegmented {
                                                         options: format-options; current-index <=> format-idx;
@@ -2639,7 +2617,6 @@ slint::slint! {
                                                     padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 6px;
                                                     opacity: local-only ? 0.5 : 1.0;
                                                     Text { text: tr-key-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: tr-key-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                     PTextInput {
                                                         text <=> api-key; placeholder: key-placeholder; invalid: key-invalid; password: !show-key; enabled: !local-only;
                                                         raised: c-raised; line: c-line; line-strong: c-line-strong; accent: c-accent; danger: c-danger; fg: c-fg; fg4: c-fg4;
@@ -2700,9 +2677,8 @@ slint::slint! {
                                                     padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                     opacity: local-only ? 0.5 : 1.0;
                                                     VerticalLayout {
-                                                        horizontal-stretch: 1; spacing: 2px;
+                                                        horizontal-stretch: 1; alignment: center;
                                                         Text { text: tr-json-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                        Text { text: tr-json-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                     }
                                                     VerticalLayout { alignment: center; PSwitch { checked <=> json-mode; enabled: !local-only; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                                 }
@@ -2761,9 +2737,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: tr-localdict-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: tr-localdict-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                 }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> local-dict; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
@@ -2771,7 +2746,7 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "文献翻译 / 英语批改专用模型（可选）" : "Dedicated model for Literature / Practice (optional)"; desc: is-zh ? "关闭时默认共用上方已配置的 AI 服务" : "Uses the primary AI service above when turned off"; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "文献翻译 / 英语批改专用模型（可选）" : "Dedicated model for Literature / Practice (optional)"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 Text { text: is-zh ? "单独指定接口与模型" : "Use separate endpoint & model"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
@@ -2819,16 +2794,12 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "免费网络翻译与排序" : "Free web engines & order"; desc: is-zh ? "免 Key，自动跟随系统代理；弹窗内直接按这里的开关与顺序展示" : "Keyless and proxy-aware. Popup displays enabled engines in this order."; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: is-zh ? "免费网络翻译与排序" : "Free web engines & order"; fg: c-fg; fg3: c-fg3; }
                                             for eng[eidx] in popup-engines: VerticalLayout {
                                                 Rectangle { height: 1px; background: c-line-soft; }
                                                     HorizontalLayout {
                                                         padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 10px;
-                                                        VerticalLayout {
-                                                            horizontal-stretch: 1; spacing: 2px;
-                                                            Text { text: eng.name; font-size: 13px; font-weight: 500; color: c-fg; overflow: elide; }
-                                                            Text { text: eng.desc; font-size: 12px; color: c-fg3; overflow: elide; }
-                                                        }
+                                                        Text { text: eng.name; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                                                         HorizontalLayout {
                                                             width: 92px;
                                                             spacing: 4px; alignment: end;
@@ -2865,21 +2836,19 @@ slint::slint! {
                                             SectionHeader { title: is-zh ? "AI 与网络镜像" : "AI & Mirror"; fg: c-fg; fg3: c-fg3; }
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "弹窗自动调用 AI 翻译" : "Auto-run AI translate in popup"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "默认关闭以节省费用；关闭时弹窗仍保留 AI 卡片，点击按钮才发送请求" : "Off by default to save API cost. Keeps the AI card ready for one-click translation"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                Text { text: is-zh ? "弹窗自动调用 AI 翻译" : "Auto-run AI translate in popup"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> ai-auto-translate; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
                                             Rectangle { height: 1px; background: c-line-soft; }
                                             HorizontalLayout {
-                                                padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 12px; spacing: 16px;
-                                                VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
-                                                    Text { text: is-zh ? "Google 镜像地址" : "Google mirror URL"; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: is-zh ? "默认走系统代理直连官方域名，遇到 429 可切换代理或填写镜像" : "Uses system proxy by default; switch node or set a mirror on HTTP 429"; font-size: 12px; color: c-fg3; wrap: word-wrap; }
-                                                }
+                                                padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
+                                                Text { text: is-zh ? "默认使用备用方案" : "Default to backup Google source"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
+                                                VerticalLayout { alignment: center; PSwitch { checked <=> google-use-fallback; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
+                                            }
+                                            Rectangle { height: 1px; background: c-line-soft; }
+                                            HorizontalLayout {
+                                                padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
+                                                Text { text: is-zh ? "Google 镜像地址" : "Google mirror URL"; font-size: 13px; font-weight: 500; color: c-fg; vertical-alignment: center; horizontal-stretch: 1; }
                                                 PTextInput {
                                                     width: 230px; text <=> google-mirror; placeholder: "https://translate.google.com";
                                                     raised: c-raised; line: c-line; line-strong: c-line-strong; accent: c-accent; danger: c-danger; fg: c-fg; fg4: c-fg4;
@@ -2899,7 +2868,6 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 2px; padding-right: 2px;
                                                 Text { text: ap-preview-lbl; font-size: 14px; font-weight: 600; color: c-fg; horizontal-stretch: 1; }
-                                                Text { text: ap-preview-desc; font-size: 12px; color: c-fg3; vertical-alignment: center; }
                                             }
                                             Rectangle {
                                                 border-radius: 12px;
@@ -3035,9 +3003,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ap-density-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ap-density-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 PSegmented {
                                                     options: density-options; current-index <=> density-idx;
@@ -3059,9 +3026,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ap-offset-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ap-offset-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 HorizontalLayout {
                                                     spacing: 8px; alignment: center;
@@ -3085,9 +3051,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ap-clickable-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ap-clickable-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                 }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> clickable; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
@@ -3095,9 +3060,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ap-lead-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ap-lead-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                 }
                                                 PSegmented {
                                                     options: lead-options; current-index <=> lead-idx;
@@ -3109,9 +3073,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px; spacing: 16px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ap-orig-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ap-orig-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 PSegmented {
                                                     options: orig-options; current-index <=> orig-idx;
@@ -3132,9 +3095,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: pr-local-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: pr-local-desc; font-size: 12px; color: c-fg3; wrap: word-wrap; }
                                                 }
                                                 VerticalLayout { alignment: center; PSwitch { checked <=> local-only; accent: c-accent; line-strong: c-line-strong; toggled => { changed(); } } }
                                             }
@@ -3142,13 +3104,13 @@ slint::slint! {
 
                                         Card {
                                             bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: pr-deny-title; desc: pr-deny-desc; fg: c-fg; fg3: c-fg3; }
+                                            SectionHeader { title: pr-deny-title; fg: c-fg; fg3: c-fg3; }
                                             if denylist.length == 0: VerticalLayout {
                                                 Rectangle { height: 1px; background: c-line-soft; }
                                                 HorizontalLayout {
                                                     padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px;
                                                     Text {
-                                                        text: is-zh ? "暂未排除任何应用（可输入进程名如 KeePassXC.exe）" : "No excluded apps yet (e.g. KeePassXC.exe)";
+                                                        text: is-zh ? "暂无排除应用" : "No excluded apps";
                                                         font-size: 12px; color: c-fg3; vertical-alignment: center;
                                                     }
                                                 }
@@ -3262,9 +3224,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: pr-logs-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: pr-logs-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 VerticalLayout {
                                                     alignment: center;
@@ -3343,9 +3304,8 @@ slint::slint! {
                                             HorizontalLayout {
                                                 padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
                                                 VerticalLayout {
-                                                    horizontal-stretch: 1; spacing: 2px;
+                                                    horizontal-stretch: 1; alignment: center;
                                                     Text { text: ab-quit-lbl; font-size: 13px; font-weight: 500; color: c-fg; }
-                                                    Text { text: ab-quit-desc; font-size: 12px; color: c-fg3; }
                                                 }
                                                 VerticalLayout {
                                                     alignment: center;
@@ -4248,6 +4208,7 @@ fn load_draft_into_ui(ui: &SettingsApp, st: &mut AppState) {
         config::get_s(d, "trayClickAction", "settings"),
     ));
     ui.set_google_mirror(config::get_s(d, "googleMirror", "https://translate.google.com").into());
+    ui.set_google_use_fallback(config::get_b(d, "googleUseFallback", false));
     ui.set_ai_auto_translate(config::get_b(d, "aiAutoTranslate", false));
     ui.set_ocr_merge_lines(config::get_b(d, "ocrMergeLines", false));
     ui.set_selection_merge_lines(config::get_b(d, "selectionMergeLines", false));
@@ -4359,6 +4320,7 @@ fn pull_ui_into_draft(ui: &SettingsApp, st: &mut AppState) {
     let tcs = ["settings", "inputTranslate", "ocrRecognize", "ocrTranslate", "vocab", "none"];
     d.insert("trayClickAction".into(), json!(tcs[ui.get_tray_click_idx().clamp(0, 5) as usize]));
     d.insert("googleMirror".into(), json!(ui.get_google_mirror().trim()));
+    d.insert("googleUseFallback".into(), json!(ui.get_google_use_fallback()));
     d.insert("aiAutoTranslate".into(), json!(ui.get_ai_auto_translate()));
     d.insert("ocrMergeLines".into(), json!(ui.get_ocr_merge_lines()));
     d.insert("selectionMergeLines".into(), json!(ui.get_selection_merge_lines()));

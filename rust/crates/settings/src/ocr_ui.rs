@@ -73,7 +73,7 @@ slint::slint! {
                                 HorizontalLayout {
                                     padding-left: 12px; spacing: 8px; alignment: start;
                                     Image { source: @image-url("../assets/app-mark-16.svg"); width: 16px; height: 16px; y: 8px; }
-                                    Text { text: is-zh ? "截图识字 · 可编辑（Alt+D 直接截图翻译）" : "Screenshot OCR · Editable (Alt+D translates)"; font-size: 12px; color: c-fg3; vertical-alignment: center; overflow: elide; }
+                                    Text { text: is-zh ? "截图识字" : "Screenshot OCR"; font-size: 12px; color: c-fg3; vertical-alignment: center; overflow: elide; }
                                 }
                             }
                             Rectangle {
@@ -111,7 +111,7 @@ slint::slint! {
                                 padding: 10px; spacing: 6px;
                                 HorizontalLayout {
                                     alignment: space-between; spacing: 8px;
-                                    Text { text: is-zh ? "识别结果（可直接编辑）" : "Recognized text (editable)"; font-size: 12px; font-weight: 500; color: c-fg2; }
+                                    Text { text: is-zh ? "识别结果" : "Recognized text"; font-size: 12px; font-weight: 500; color: c-fg2; }
                                     Text {
                                         text: toast-text != "" ? toast-text : meta;
                                         font-size: 11px;
@@ -150,7 +150,7 @@ slint::slint! {
                                     }
                                     if ocr-text == "" && !ocr-ti.has-focus: Text {
                                         x: 8px; y: 8px; width: parent.width - 16px;
-                                        text: is-zh ? "识别到的文字会显示在这里，可直接编辑后再复制或送入翻译弹窗…" : "Recognized text appears here. Edit freely before copying or translating…";
+                                        text: is-zh ? "识别结果…" : "Recognized text…";
                                         font-size: 12px; color: c-fg3; wrap: word-wrap;
                                     }
                                 }
