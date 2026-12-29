@@ -58,3 +58,13 @@ backend/translate_backend/wetype/native/*
 measurements/
 screenshots/stage*/
 assets/icons/concepts/
+
+# Pure-Rust workspace build output
+rust/target/
+
+# Local databases & runtime state
+*.db
+*.db-wal
+*.db-shm
+window-state.json
+config.json

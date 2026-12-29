@@ -6,195 +6,149 @@
 
 # Translate
 
-**微信输入法与微软拼音候选词实时翻译助手。**<br>
-输入拼音时查看候选译文，直接把所选译文输入当前应用。
+**纯 Rust 打造的 Windows 轻量翻译助手 — 零 WebView2，常驻约 28 MiB 内存。**<br>
+微信输入法 / 微软拼音候选词实时翻译 + 多引擎划词弹窗 + 文献翻译与多轮追问 + 英语批改 + 770k 离线词典生词本 + 系统 OCR。
 
-[![最新版本](https://img.shields.io/github/v/release/Rickyevo/translate?label=release&color=0f7b6c)](https://github.com/Rickyevo/translate/releases/latest)
-[![下载量](https://img.shields.io/github/downloads/Rickyevo/translate/total?color=0f7b6c)](https://github.com/Rickyevo/translate/releases)
+[![最新版本](https://img.shields.io/github/v/release/Rickyevo/translate?label=release&color=00896d)](https://github.com/Rickyevo/translate/releases/latest)
+[![下载量](https://img.shields.io/github/downloads/Rickyevo/translate/total?color=00896d)](https://github.com/Rickyevo/translate/releases)
+[![纯 Rust](https://img.shields.io/badge/built%20with-Pure%20Rust%20%2B%20Slint%20%2B%20Direct2D-00896d)](#架构)
 [![平台](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4)](#运行要求)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[**下载**](https://github.com/Rickyevo/translate/releases/latest) · [快速开始](#快速开始) · [功能](#功能) · [隐私](#隐私) · [常见问题](#常见问题)
+[**下载 v0.3.0**](https://github.com/Rickyevo/translate/releases/latest) ·
+[快速开始](#快速开始) ·
+[核心功能](#核心功能) ·
+[快捷键](#快捷键) ·
+[架构](#架构) ·
+[隐私](#隐私)
+
+<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/hero-en-dark.png">
-  <img alt="微信输入法候选的英文译文和第一候选的完整预览" src="screenshots/readme/hero-en-light.png">
+  <img alt="微信输入法候选的英文译文和第一候选完整预览" src="screenshots/readme/hero-en-light.png">
 </picture>
 
 </div>
 
-Translate 是一个安静运行在 Windows 后台的微信输入法（WeType）辅助工具。输入拼音时，候选窗下方显示对应译文。按 **Alt+1…9**，即可把译文输入聊天、邮件或文档，无需离开当前输入框。
+<br>
 
-## 功能
+自 **v0.3.0** 起，Translate 已完成**纯 Rust 重构**（单可执行文件 `Translate.exe`，彻底告别 Python / Node.js / WebView2）：候选翻译浮窗采用 **Direct2D + DirectWrite** 原生绘制；设置、翻译弹窗、生词本与 OCR 全部为按需拉起的 **Slint** 子进程，**关闭即销毁（后台 0 额外内存）**。
 
-| 功能 | 说明 |
+## 核心功能
+
+| 模块 | 亮点 |
 |---|---|
-| 常见词即时显示 | 内置词典支持离线中文到英文查询。 |
-| 短语与句子翻译 | 使用所选服务批量翻译候选，重复内容从缓存读取；速度取决于服务。 |
-| 插入或复制 | Alt+1…9 插入译文，Alt+Shift+1…9 复制译文，保持原输入框焦点。 |
-| 长译文预览 | 第一候选显示不全时展开预览，也可按 Alt 加反引号手动查看。 |
-| 七种目标语言 | 英语、日语、韩语、法语、德语、西班牙语、俄语。 |
-| 自选翻译服务 | OpenAI、Claude、Gemini、Grok、DeepSeek、OpenCode Go，以及兼容接口。 |
-| 低干扰运行 | 无常驻主窗口和托盘图标，输入时显示浮窗，支持开机自启和可检测密码框排除。 |
-| 本地保护 | 密钥存于 Windows 凭据管理器，日志不记录候选原文或译文。 |
-| 多语言界面 | 英语、简体中文、日语、韩语，支持跟随系统的浅深主题。 |
+| **输入法候选实时翻译** | 打字时在 **微信输入法** / **微软拼音** 候选条下方实时显示译文；`Alt+1…9` 直接上屏，`Alt+Shift+1…9` 复制，不抢焦点。 |
+| **多引擎对照弹窗** | 划词（`Alt+Q`）与输入（`Alt+W`）支持 **Bing 词典、Google、Bing、腾讯 TransMart、Yandex**（免 Key，自动跟随系统代理）以及按需 **AI 翻译**（默认关闭自动调用，节省费用）。支持自定义引擎顺序、9 语言下拉选择与一键合并换行。 |
+| **文献翻译 & 多轮追问** | 主栏聚焦单份严谨学术译文与术语卡（一键存词）；同级 **追问栏** 基于原生多轮 `messages` 上下文（自动锚定原文与严谨译文，保留最近 12 条 / 6 轮，容易命中厂商前缀缓存），支持 Markdown 加粗、列表、行内代码渲染与划选复制。 |
+| **英语批改** | 对照中文原意生成 **修正版 / 更自然 / 更书面 / 更简短** 四个版本，附逐词红删绿增对照与简短修改说明，可一键收藏表达。 |
+| **770k 离线词典 & 独立生词本** | 基于 Windows 自带 `Cabinet.dll` LZMS 无损分块压缩全量 **ECDICT（770,611 词条）** + **CC-CEDICT**，配高频前缀索引与 6 块 LRU 缓存（整包仅约 **34.7 MiB**）。内置独立 SQLite（`winsqlite3.dll`，零外部软件依赖）：掌握度与星标收藏互不冲突，搜词自动入库，离线未命中自动联网查词，支持导出 CSV / Markdown。 |
+| **截图 OCR** | 调用系统内置 `Windows.Media.Ocr`（`Alt+S` 识字 / `Alt+D` 截图翻译），双语自动择优防纯英文误出中文，支持暗底反色与灰度预处理、按文本宽度自适应窗口、实时合并换行及 PDF 行尾断词连接。 |
+| **整洁设置与模型预设** | 重组为 9 个分组页面，全部快捷键支持自定义录制；浅深主题跟随系统，中/英/日/韩界面严格统一。内置 **DeepSeek、MiniMax、智谱 GLM、硅基流动、通义千问、Kimi、OpenRouter、OpenCode Go、Ollama、自定义**。 |
 
 <div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/hero-ja-dark.png">
-  <img alt="日语目标语言示例" src="screenshots/readme/hero-ja-light.png">
-</picture>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="screenshots/readme/v03-vocab-light.png" alt="离线词典与独立生词本界面" width="100%">
+      <sub><b>770k 离线词典 &amp; 生词本</b>（浅色）</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="screenshots/readme/v03-popup-followup-light.png" alt="文献追问栏 Markdown 渲染效果" width="100%">
+      <sub><b>文献追问栏</b>（Markdown + 多轮对话）</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="screenshots/readme/v03-settings-zh-light.png" alt="设置概览页" width="100%">
+      <sub><b>设置概览</b>（浅色）</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="screenshots/readme/v03-popup-en-dark.png" alt="多引擎翻译弹窗深色模式" width="100%">
+      <sub><b>多引擎弹窗</b>（深色）</sub>
+    </td>
+  </tr>
+</table>
 </div>
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/Rickyevo/translate/releases/latest) 下载 `Translate-<version>-win-x64.zip`。
-2. 解压到固定位置，例如 `%LOCALAPPDATA%\Programs\Translate`。
-3. 运行 `Translate.exe`，无需安装 Python、Node.js 或其他开发工具，也无需管理员权限。
-
-启动后没有主窗口。使用微信输入法输入拼音，浮窗会自动出现。开机自启默认开启，可在设置 → 通用中关闭。
+1. 从 [Releases](https://github.com/Rickyevo/translate/releases/latest) 下载 `Translate-0.3.0-win-x64.zip`。
+2. 解压到任意目录（例如 `%LOCALAPPDATA%\Programs\Translate`）。
+3. 运行 `Translate.exe`。无需安装器、管理员权限、Python、Node.js 或 WebView2。
 
 > [!TIP]
-> 未配置服务时，内置词典仍可离线翻译部分中文词语为英文。短语、句子和其他目标语言需要翻译服务。
-
-**配置翻译服务：**再次运行 `Translate.exe`，或按 **Ctrl+Alt+O** 打开设置。
-
-1. 在翻译 → 服务中选择服务商，检查接口地址和模型；“加载模型”可获取可用模型列表。
-2. 输入密钥，点击“测试连接”，然后“保存”。密钥存入 Windows 凭据管理器。
-3. 在概览 → 翻译成中选择目标语言。
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/settings-overview-dark.png">
-  <img alt="设置概览页面" src="screenshots/readme/settings-overview-light.png" width="680">
-</picture>
-</div>
-
-<details>
-<summary><b>支持的翻译服务</b></summary>
-
-| 服务 | API 格式 | 凭据 |
-|---|---|---|
-| OpenAI | Chat Completions | API Key |
-| Claude（Anthropic） | Messages | API Key |
-| Gemini（Google） | Gemini API | API Key |
-| Grok（xAI） | OpenAI 兼容 | API Key |
-| DeepSeek | OpenAI 兼容 | API Key |
-| OpenCode Go | 按模型选择接口格式 | 套餐 API Key |
-| 自定义 | OpenAI、Claude 或 Gemini 兼容 | Bearer Token、x-api-key、自定义请求头、查询参数或无认证 |
-
-各服务可配置接口、模型和超时。请确认所选服务允许这一用途；某些套餐（如 OpenCode Go）面向编程工具。
-
-</details>
+> 不配 API Key 也能直接使用：输入法单词离线英译、免 Key 多引擎弹窗、770k 离线词典、生词本收藏与截图 OCR。填写 Key 后（设置 → AI 服务）即可解锁句子级输入法翻译、AI 弹窗翻译、文献翻译、追问栏与英语批改。
 
 ## 快捷键
 
-| 按键 | 操作 |
+所有快捷键均可在 **设置 → 快捷键** 中自定义录制并自动检测冲突。
+
+| 默认按键 | 操作 |
 |---|---|
-| <kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>9</kbd> | 插入对应译文 |
-| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> … <kbd>9</kbd> | 复制对应译文 |
-| <kbd>Alt</kbd>+<kbd>&#96;</kbd> | 显示或隐藏完整译文预览 |
-| <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | 预览其他候选 |
-| <kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>PgDn</kbd> | 滚动完整译文 |
+| <kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>9</kbd> | 上屏对应候选译文 |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> … <kbd>9</kbd> | 复制对应候选译文 |
+| <kbd>Alt</kbd>+<kbd>&#96;</kbd> | 显示或隐藏完整预览 |
+| <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | 切换预览候选词 |
+| <kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>PgDn</kbd> | 滚动完整预览 |
 | <kbd>Alt</kbd>+<kbd>0</kbd> | 显示或隐藏浮窗 |
+| <kbd>Alt</kbd>+<kbd>Q</kbd> | 划词翻译弹窗 |
+| <kbd>Alt</kbd>+<kbd>W</kbd> | 输入翻译弹窗 |
+| <kbd>Alt</kbd>+<kbd>S</kbd> | 截图识字（可编辑 OCR） |
+| <kbd>Alt</kbd>+<kbd>D</kbd> | 截图翻译（OCR → 弹窗） |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> | 暂停或恢复翻译 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> | 打开设置 |
 
-右键候选可插入、复制或重试。鼠标操作请开启**设置 → 外观 → 保持面板可点击**：微信输入法的透明窗口会拦截紧贴候选条区域的点击，该设置将面板移到透明窗口之外。
+## 架构
+
+```mermaid
+flowchart LR
+  IME["微信输入法 / 微软拼音"] --> HOST["Translate.exe（纯 Rust 主进程）"]
+  HOST --> ENG["内置翻译引擎<br/>（缓存 + 词典 + 免 Key + AI）"]
+  HOST --> D2D["Direct2D + DirectWrite<br/>候选浮窗与预览"]
+  HOST -. 按需启动 .-> UI["Slint 工具窗口<br/>（设置 · 弹窗 · 生词本 · OCR）"]
+  UI --> DB["vocab.db（winsqlite3.dll）"]
+  ENG --> LZMS["ecdict.lzms + cedict.lzms<br/>（Windows Cabinet.dll）"]
+```
+
+- **零 WebView2：** 浮窗用原生 Direct2D/DirectWrite，工具窗口用 Slint 软件渲染（Parley + 系统字体）。
+- **零额外依赖库：** 压缩解压、SQLite、OCR、凭据存储全部直接调用 Windows 系统组件。
+- **体积与内存：** 解压后约 **34.7 MiB**（含全量压缩词库；旧版 v0.2.4 为 156 MiB），主进程常驻约 **28 MiB WS / 7–8 MiB 私有内存**。
 
 ## 隐私
 
-- **本地读取：**微信输入法候选和拼音、候选窗位置，以及用于排除应用和可检测密码框的前台应用信息。
-- **外发：**未缓存候选及目标语言仅发送给你选择的服务；词典结果也可能交给该服务精修。本地模式或未配置服务时不发送翻译请求。
-- **存储：**设置不含密钥；密钥存入 Windows 凭据管理器；符合规则的短词加密缓存到磁盘；长句只留在内存。日志仅含诊断信息。
-- 没有项目账户、遥测或自动更新检查。密码检测和短词筛选都有覆盖范围限制。
-
-完整说明见 [隐私文档（英文）](docs/privacy.md)。
+- **API Key 安全：** 仅保存在 **Windows 凭据管理器**（`Translate:service:<provider>`），不写入配置文件、日志或仓库。
+- **代理零入侵：** 网络请求自动跟随系统代理，软件不会修改任何系统网络设置。
+- **无账号与遥测：** 候选文本只发往你选择的服务；开启「仅本地模式」时不发起任何外部翻译请求。详见 [隐私说明（英文）](docs/privacy.md)。
 
 ## 运行要求
 
-| 项目 | 要求 |
-|---|---|
-| Windows | 10 或 11，x64 |
-| 输入法 | [微信输入法](https://z.weixin.qq.com/)（已测试 **3.0.0.34**）和/或 **微软拼音**（Windows 11，已在 26200 版本测试） |
-| 选择输入法 | 设置 → 概览 → 输入法：分别显示微信输入法和微软拼音是否就绪，可用开关关闭其一；都开启时跟随你正在使用的输入法 |
-| 更改快捷键 | 设置 → 通用 → 快捷键：暂停、打开设置、显示或隐藏面板（会检查是否被其他应用占用） |
-| 翻译服务 | 可选；短语、句子和非英文目标需要自己的 API Key |
-| 空间 | 下载约 61 MB，解压约 156 MB |
-| WebView2 | Windows 11 及较新的 Windows 10 已内置 Microsoft Edge WebView2 运行时（缺失时 Translate 会提示） |
-
-## 已知限制
-
-- 使用微信输入法内部消息，版本更新可能导致失效；请在 [Issues](https://github.com/Rickyevo/translate/issues) 提供版本信息。
-- 原生观察模块会附加到输入法服务端进程，部分安全软件可能告警。
-- 尚未代码签名，首次启动可能出现 SmartScreen 提示。
-- 面板位置跟随微信输入法候选栏的实际绘制位置（不受布局、缩放比例和屏幕边缘影响）；缩放比例不同的多屏组合和 Windows ARM 尚未测试。
-- 当前为便携版，没有安装器或开始菜单入口。移动目录后重新运行一次 EXE，让自启路径更新。
-- 本地词典只覆盖中文到英文。
-
-## 常见问题
-
-<details>
-<summary><b>Windows 提示保护了我的电脑？</b></summary>
-
-程序尚未签名，SmartScreen 可能不认识它。确认下载来源后，可选择“更多信息 → 仍要运行”。发布页附有 `SHA256SUMS.txt`，可核对文件：
-
-```powershell
-Get-FileHash .\Translate-0.2.4-win-x64.zip -Algorithm SHA256
-```
-
-</details>
-
-<details>
-<summary><b>启动后什么都没有？</b></summary>
-
-这是后台工具，没有常驻主窗口和托盘。使用微信输入法输入拼音即可显示浮窗；再次运行 EXE 或按 Ctrl+Alt+O 打开设置。
-
-</details>
-
-<details>
-<summary><b>必须有 API Key 吗？</b></summary>
-
-不是。没有 Key 时，可用内置 CC-CEDICT 查询部分中文词语的英文；完整翻译和其他语言需要服务。
-
-</details>
-
-<details>
-<summary><b>怎么暂停、退出和卸载？</b></summary>
-
-Ctrl+Alt+P 暂停或恢复。退出在设置 → 关于 → 退出 Translate。
-
-卸载前关闭开机自启并保存，然后退出，删除程序目录和 `%APPDATA%\Translate`，并在 Windows 凭据管理器中删除以 `Translate:service:` 开头的条目。
-
-</details>
-
-## 工作原理
-
-内置 Python 引擎通过原生模块和有界共享内存观察 `wetype_server.exe` 发给候选窗的消息，提取候选并跟踪窗口位置。译文来自缓存、本地词典和所选服务，界面由 Tauri + WebView2 展示。插入时取消拼音组合，通过 `SendInput` 输入 Unicode 译文。
-
-[开发说明](docs/development.md) · [设计系统](DESIGN.md) · [通信协议](docs/protocol.md) · [发布构建](docs/release.md) · [更新记录](CHANGELOG.md)
+- **系统：** Windows 10 或 11，x64
+- **输入法：** 微信输入法 和/或 微软拼音（仅使用弹窗 / 生词本 / OCR 时可选）
+- **旧版回滚：** 旧版 Python / Tauri `v0.2.4` Release 与 tag 完整保留。
 
 ## 从源码构建
 
-需要 Windows 10/11 x64、Node 22+、Python 3.12 和 Rust（MSVC，含 Visual Studio Build Tools）：
+需要 Windows 10/11 x64 与 Rust（MSVC 工具链）：
 
 ```powershell
-python -m pip install --target backend/vendor -r backend/requirements.txt
-cd app
-npm install
-python -X utf8 scripts/package.py
+cargo build --offline --release --manifest-path rust/Cargo.toml --bin Translate
 ```
 
-完整依赖、测试和便携版打包步骤见 [开发说明](docs/development.md)。
+运行真实词库单元测试：
 
-## 反馈
+```powershell
+$env:TRANSLATE_DICT_DIR = "path\to\data"
+cargo test --manifest-path rust/Cargo.toml -p translate-shared
+```
 
-请在 [Issues](https://github.com/Rickyevo/translate/issues) 描述问题并附 Windows 和微信输入法版本。诊断日志可从设置 → 隐私打开，日志不含候选原文或译文。
+## 许可证与致谢
 
-## 许可证
+[MIT](LICENSE) © 2026 Rickyevo
 
-[MIT](LICENSE) © 2026 Rickywu05
+发行包随附的离线词库许可证：
+- [ECDICT](https://github.com/skywind3000/ECDICT) — MIT License（`data/ecdict.LICENSE`）
+- [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cedict) — CC BY-SA 4.0（`data/cedict.LICENSE`）
 
-本地词典来自 [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cedict)，使用 CC BY-SA 4.0。Python、MinHook、Frida（兼容模式）、Tauri 等组件采用各自许可证，见 [第三方声明](app/build/THIRD_PARTY_NOTICES.txt)。
-
-<div align="center"><sub>Translate 是独立项目，与腾讯或微信没有隶属、合作或官方背书关系。</sub></div>
+<div align="center"><sub>Translate 是独立开源项目，与腾讯、微信或微软无隶属或背书关系。</sub></div>
