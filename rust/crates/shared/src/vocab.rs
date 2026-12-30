@@ -5,6 +5,7 @@
 //! - `in_vocab` (生词本) with `mastery`: `new` | `learning` | `mastered`
 //! - `starred` (收藏星标): independent boolean
 
+use crate::dict::RichDictEntry;
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -140,6 +141,12 @@ pub struct VocabStats {
     pub mastery_learning: i64,
     pub mastery_mastered: i64,
     pub file_bytes: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CachedDictRow {
+    pub entry: RichDictEntry,
+    pub examples: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -308,6 +315,25 @@ impl VocabDb {
         ] {
             let _ = self.exec(col_sql);
         }
+        self.exec(
+            "CREATE TABLE IF NOT EXISTS dict_cache (
+                 word TEXT NOT NULL,
+                 phonetic TEXT NOT NULL DEFAULT '',
+                 translation TEXT NOT NULL DEFAULT '',
+                 english_def TEXT NOT NULL DEFAULT '',
+                 pos TEXT NOT NULL DEFAULT '',
+                 exchange TEXT NOT NULL DEFAULT '',
+                 tags TEXT NOT NULL DEFAULT '',
+                 collins INTEGER NOT NULL DEFAULT 0,
+                 bnc INTEGER NOT NULL DEFAULT 0,
+                 examples TEXT NOT NULL DEFAULT '',
+                 source_tag TEXT NOT NULL DEFAULT '',
+                 is_zh INTEGER NOT NULL DEFAULT 0,
+                 updated_at INTEGER NOT NULL,
+                 PRIMARY KEY (word, source_tag)
+             );
+             CREATE INDEX IF NOT EXISTS idx_dict_cache_word_ci ON dict_cache(LOWER(TRIM(word)));",
+        )?;
         Ok(())
     }
 
@@ -744,6 +770,118 @@ impl VocabDb {
         Ok(rows.len())
     }
 
+    pub fn upsert_dict_cache(&self, h: &RichDictEntry, examples: &str) -> Result<(), String> {
+        let word = h.word.trim();
+        if word.is_empty() || h.translation.trim().is_empty() {
+            return Ok(());
+        }
+        let a = api()?;
+        let sql = CString::new(
+            "INSERT INTO dict_cache(word,phonetic,translation,english_def,pos,exchange,tags,collins,bnc,examples,source_tag,is_zh,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(word, source_tag) DO UPDATE SET
+               phonetic=excluded.phonetic,
+               translation=excluded.translation,
+               english_def=excluded.english_def,
+               pos=excluded.pos,
+               exchange=excluded.exchange,
+               tags=excluded.tags,
+               collins=excluded.collins,
+               bnc=excluded.bnc,
+               examples=excluded.examples,
+               is_zh=excluded.is_zh,
+               updated_at=excluded.updated_at",
+        )
+        .unwrap();
+        let mut stmt = ptr::null_mut();
+        let rc = unsafe { (a.prepare_v2)(self.raw, sql.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+        if rc != SQLITE_OK || stmt.is_null() {
+            return Err(self.errmsg());
+        }
+        let _s = Stmt(stmt);
+        Self::bind_str(stmt, 1, word)?;
+        Self::bind_str(stmt, 2, &h.phonetic)?;
+        Self::bind_str(stmt, 3, &h.translation)?;
+        Self::bind_str(stmt, 4, &h.definition)?;
+        Self::bind_str(stmt, 5, &h.pos)?;
+        Self::bind_str(stmt, 6, &h.exchange)?;
+        Self::bind_str(stmt, 7, &h.tags)?;
+        unsafe {
+            (a.bind_int64)(stmt, 8, h.collins as i64);
+            (a.bind_int64)(stmt, 9, h.bnc as i64);
+        }
+        Self::bind_str(stmt, 10, examples)?;
+        Self::bind_str(stmt, 11, &h.source_tag)?;
+        unsafe {
+            (a.bind_int64)(stmt, 12, if h.is_zh { 1 } else { 0 });
+            (a.bind_int64)(stmt, 13, now_secs());
+            let step = (a.step)(stmt);
+            if step != SQLITE_DONE {
+                return Err(self.errmsg());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn search_dict_cache(&self, query: &str, limit: usize) -> Vec<CachedDictRow> {
+        let q = query.trim();
+        if q.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let Ok(a) = api() else { return Vec::new() };
+        let sql = CString::new(
+            "SELECT word,phonetic,translation,english_def,pos,exchange,tags,collins,bnc,examples,source_tag,is_zh
+             FROM dict_cache
+             WHERE LOWER(word) = LOWER(?1) OR LOWER(word) LIKE LOWER(?2) OR LOWER(translation) LIKE LOWER(?2)
+             ORDER BY CASE WHEN LOWER(word) = LOWER(?1) THEN 0 WHEN LOWER(word) LIKE LOWER(?3) THEN 1 ELSE 2 END, updated_at DESC
+             LIMIT ?4",
+        )
+        .unwrap();
+        let mut stmt = ptr::null_mut();
+        let rc = unsafe { (a.prepare_v2)(self.raw, sql.as_ptr(), -1, &mut stmt, ptr::null_mut()) };
+        if rc != SQLITE_OK || stmt.is_null() {
+            return Vec::new();
+        }
+        let _s = Stmt(stmt);
+        let like_any = format!("%{q}%");
+        let like_prefix = format!("{q}%");
+        if Self::bind_str(stmt, 1, q).is_err()
+            || Self::bind_str(stmt, 2, &like_any).is_err()
+            || Self::bind_str(stmt, 3, &like_prefix).is_err()
+        {
+            return Vec::new();
+        }
+        unsafe {
+            (a.bind_int64)(stmt, 4, limit as i64);
+        }
+        let mut out = Vec::new();
+        loop {
+            let step = unsafe { (a.step)(stmt) };
+            if step != SQLITE_ROW {
+                break;
+            }
+            out.push(CachedDictRow {
+                entry: RichDictEntry {
+                    word: Self::col_str(stmt, 0),
+                    phonetic: Self::col_str(stmt, 1),
+                    translation: Self::col_str(stmt, 2),
+                    definition: Self::col_str(stmt, 3),
+                    pos: Self::col_str(stmt, 4),
+                    exchange: Self::col_str(stmt, 5),
+                    tags: Self::col_str(stmt, 6),
+                    collins: unsafe { (a.column_int64)(stmt, 7) } as i32,
+                    bnc: unsafe { (a.column_int64)(stmt, 8) } as i32,
+                    frq: 0,
+                    source_tag: Self::col_str(stmt, 10),
+                    is_zh: unsafe { (a.column_int64)(stmt, 11) } != 0,
+                    oxford: false,
+                },
+                examples: Self::col_str(stmt, 9),
+            });
+        }
+        out
+    }
+
     pub fn export_markdown(&self, out_path: &Path) -> Result<usize, String> {
         let rows = self.list(&VocabFilter::default(), 5000)?;
         let mut s = String::from("# Translate 词库导出\n\n");
@@ -890,6 +1028,23 @@ mod tests {
 
         db.delete(e2.id).unwrap();
         assert_eq!(db.stats().unwrap().total, 1);
+
+        // dict_cache stores unseen online nouns locally without polluting vocab/starred stats
+        let cached = RichDictEntry {
+            word: "Shenzhen Technology University".into(),
+            translation: "深圳技术大学".into(),
+            source_tag: "Google".into(),
+            ..Default::default()
+        };
+        db.upsert_dict_cache(&cached, "SZTU example").expect("cache upsert");
+        let hits_en = db.search_dict_cache("shenzhen technology", 5);
+        assert_eq!(hits_en.len(), 1);
+        assert_eq!(hits_en[0].entry.translation, "深圳技术大学");
+        assert_eq!(hits_en[0].examples, "SZTU example");
+        let hits_zh = db.search_dict_cache("深圳技术", 5);
+        assert_eq!(hits_zh.len(), 1);
+        assert_eq!(db.stats().unwrap().total, 1);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

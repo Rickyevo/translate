@@ -75,6 +75,8 @@ pub(crate) mod win_chrome {
     static RESTORING: AtomicBool = AtomicBool::new(false);
     static PERSIST: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
     static MAX_CB: Mutex<Option<Box<dyn Fn(bool) + Send + 'static>>> = Mutex::new(None);
+    static PENDING_OPTS: Mutex<Option<ChromeOpts>> = Mutex::new(None);
+    static RETRY_COUNT: AtomicI32 = AtomicI32::new(0);
 
     #[link(name = "dwmapi")]
     extern "system" {
@@ -343,109 +345,176 @@ pub(crate) mod win_chrome {
         res
     }
 
+    pub fn load_pane_state(dir: &std::path::Path, key: &str) -> (i32, bool) {
+        let Some(text) = std::fs::read_to_string(state_path(dir)).ok() else {
+            return (320, true);
+        };
+        let Some(root) = serde_json::from_str::<Value>(&text).ok() else {
+            return (320, true);
+        };
+        let Some(entry) = root.get(key).and_then(Value::as_object) else {
+            return (320, true);
+        };
+        let w = entry
+            .get("rightW")
+            .and_then(Value::as_i64)
+            .map(|v| (v as i32).clamp(220, 640))
+            .unwrap_or(320);
+        let open = entry.get("rightOpen").and_then(Value::as_bool).unwrap_or(true);
+        (w, open)
+    }
+
+    pub fn save_pane_state(dir: &std::path::Path, key: &str, right_w: i32, right_open: bool) {
+        let path = state_path(dir);
+        let mut root: Map<String, Value> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        let mut entry = root
+            .get(key)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        entry.insert("rightW".into(), json!(right_w.clamp(220, 640)));
+        entry.insert("rightOpen".into(), json!(right_open));
+        root.insert(key.to_string(), Value::Object(entry));
+        let _ = std::fs::create_dir_all(dir);
+        if let Ok(text) = serde_json::to_string_pretty(&Value::Object(root)) {
+            let _ = std::fs::write(&path, text);
+        }
+    }
+
     pub fn install_chrome_ex(opts: ChromeOpts) {
+        RETRY_COUNT.store(0, Ordering::Release);
+        if !try_install_chrome(opts) {
+            schedule_chrome_retry();
+        }
+    }
+
+    fn schedule_chrome_retry() {
+        let n = RETRY_COUNT.fetch_add(1, Ordering::AcqRel);
+        if n >= 60 {
+            let _ = PENDING_OPTS.lock().take();
+            return;
+        }
+        slint::Timer::single_shot(std::time::Duration::from_millis(45), move || {
+            let Some(opts) = PENDING_OPTS.lock().take() else {
+                return;
+            };
+            if !try_install_chrome(opts) {
+                schedule_chrome_retry();
+            }
+        });
+    }
+
+    fn try_install_chrome(opts: ChromeOpts) -> bool {
+        let Some(hwnd) = own_hwnd() else {
+            *PENDING_OPTS.lock() = Some(opts);
+            return false;
+        };
+
         BTN_W_PX.store(opts.btn_w_dp.round() as isize, Ordering::Release);
         MIN_W_DP.store(opts.min_w_dp, Ordering::Release);
         MIN_H_DP.store(opts.min_h_dp, Ordering::Release);
         *MAX_CB.lock() = opts.on_max_changed;
         *PERSIST.lock() = opts.user_data.clone().map(|d| (opts.key.to_string(), d));
 
-        if let Some(hwnd) = own_hwnd() {
-            unsafe {
-                let pref = DWMWCP_ROUND;
-                let _ = DwmSetWindowAttribute(
-                    hwnd.0,
-                    DWMWA_WINDOW_CORNER_PREFERENCE,
-                    &pref as *const u32 as *const c_void,
-                    std::mem::size_of::<u32>() as u32,
+        unsafe {
+            let pref = DWMWCP_ROUND;
+            let _ = DwmSetWindowAttribute(
+                hwnd.0,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const u32 as *const c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let margins = Margins {
+                cx_left_width: 0,
+                cx_right_width: 0,
+                cy_top_height: 0,
+                cy_bottom_height: 1,
+            };
+            let _ = DwmExtendFrameIntoClientArea(hwnd.0, &margins);
+
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+            let wanted = style
+                | WS_THICKFRAME.0
+                | WS_MAXIMIZEBOX.0
+                | WS_MINIMIZEBOX.0
+                | WS_SYSMENU.0;
+            if wanted != style {
+                SetWindowLongPtrW(hwnd, GWL_STYLE, wanted as usize as isize);
+            }
+
+            if PREV_WNDPROC.load(Ordering::Acquire) == 0 {
+                let prev = SetWindowLongPtrW(
+                    hwnd,
+                    GWLP_WNDPROC,
+                    chrome_wndproc as *const () as usize as isize,
                 );
-                let margins = Margins {
-                    cx_left_width: 0,
-                    cx_right_width: 0,
-                    cy_top_height: 0,
-                    cy_bottom_height: 1,
-                };
-                let _ = DwmExtendFrameIntoClientArea(hwnd.0, &margins);
-
-                let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                let wanted = style
-                    | WS_THICKFRAME.0
-                    | WS_MAXIMIZEBOX.0
-                    | WS_MINIMIZEBOX.0
-                    | WS_SYSMENU.0;
-                if wanted != style {
-                    SetWindowLongPtrW(hwnd, GWL_STYLE, wanted as usize as isize);
+                if prev != 0 {
+                    PREV_WNDPROC.store(prev, Ordering::Release);
                 }
+            }
 
-                if PREV_WNDPROC.load(Ordering::Acquire) == 0 {
-                    let prev = SetWindowLongPtrW(
-                        hwnd,
-                        GWLP_WNDPROC,
-                        chrome_wndproc as *const () as usize as isize,
-                    );
-                    if prev != 0 {
-                        PREV_WNDPROC.store(prev, Ordering::Release);
-                    }
-                }
-
-                let mut applied_pos = false;
-                if opts.key != "ocr" {
-                    if let Some(dir) = opts.user_data.as_deref() {
-                        if let Some((sw, sh, smax)) = load_saved_entry(dir, opts.key) {
-                            RESTORING.store(true, Ordering::Release);
-                            let dpi = GetDpiForWindow(hwnd).max(96) as f64;
-                            let scale = dpi / 96.0;
-                            if sw >= opts.min_w_dp && sh >= opts.min_h_dp {
-                                if let Some(mi) = monitor_info_for(hwnd) {
-                                    let work_w = (mi.rc_work.right - mi.rc_work.left).max(320);
-                                    let work_h = (mi.rc_work.bottom - mi.rc_work.top).max(240);
-                                    let pw = ((sw as f64 * scale).round() as i32)
-                                        .clamp((opts.min_w_dp as f64 * scale).round() as i32, work_w);
-                                    let ph = ((sh as f64 * scale).round() as i32)
-                                        .clamp((opts.min_h_dp as f64 * scale).round() as i32, work_h);
-                                    let nx = mi.rc_work.left + ((work_w - pw) / 2).max(0);
-                                    let ny = mi.rc_work.top + ((work_h - ph) / 2).max(0);
-                                    let _ = SetWindowPos(
-                                        hwnd,
-                                        None,
-                                        nx,
-                                        ny,
-                                        pw,
-                                        ph,
-                                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-                                    );
-                                    applied_pos = true;
-                                }
+            let mut applied_pos = false;
+            if opts.key != "ocr" {
+                if let Some(dir) = opts.user_data.as_deref() {
+                    if let Some((sw, sh, smax)) = load_saved_entry(dir, opts.key) {
+                        RESTORING.store(true, Ordering::Release);
+                        let dpi = GetDpiForWindow(hwnd).max(96) as f64;
+                        let scale = dpi / 96.0;
+                        if sw >= opts.min_w_dp && sh >= opts.min_h_dp {
+                            if let Some(mi) = monitor_info_for(hwnd) {
+                                let work_w = (mi.rc_work.right - mi.rc_work.left).max(320);
+                                let work_h = (mi.rc_work.bottom - mi.rc_work.top).max(240);
+                                let pw = ((sw as f64 * scale).round() as i32)
+                                    .clamp((opts.min_w_dp as f64 * scale).round() as i32, work_w);
+                                let ph = ((sh as f64 * scale).round() as i32)
+                                    .clamp((opts.min_h_dp as f64 * scale).round() as i32, work_h);
+                                let nx = mi.rc_work.left + ((work_w - pw) / 2).max(0);
+                                let ny = mi.rc_work.top + ((work_h - ph) / 2).max(0);
+                                let _ = SetWindowPos(
+                                    hwnd,
+                                    None,
+                                    nx,
+                                    ny,
+                                    pw,
+                                    ph,
+                                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                                );
+                                applied_pos = true;
                             }
-                            if smax {
-                                let _ = ShowWindow(hwnd, SW_MAXIMIZE);
-                            }
-                            RESTORING.store(false, Ordering::Release);
                         }
-                    }
-                }
-
-                if !applied_pos {
-                    let _ = SetWindowPos(
-                        hwnd,
-                        None,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-                    );
-                }
-
-                let zoomed = IsZoomed(hwnd).as_bool();
-                LAST_ZOOMED.store(zoomed, Ordering::Release);
-                if zoomed {
-                    if let Some(cb) = MAX_CB.lock().as_ref() {
-                        cb(true);
+                        if smax {
+                            let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+                        }
+                        RESTORING.store(false, Ordering::Release);
                     }
                 }
             }
+
+            if !applied_pos {
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+
+            let zoomed = IsZoomed(hwnd).as_bool();
+            LAST_ZOOMED.store(zoomed, Ordering::Release);
+            if zoomed {
+                if let Some(cb) = MAX_CB.lock().as_ref() {
+                    cb(true);
+                }
+            }
         }
+        true
     }
 
     pub fn set_topmost(topmost: bool) {
@@ -1749,7 +1818,7 @@ slint::slint! {
         in-out property <string> pr-open-logs-lbl: "Open folder";
 
         // About
-        in-out property <string> ab-version: "Version 0.3.1 · MIT";
+        in-out property <string> ab-version: "Version 0.3.2 · MIT";
         in-out property <string> ab-updates: "Updates & release notes";
         in-out property <string> ab-report: "Report an issue";
         in-out property <string> ab-notices: "Third-party notices";
@@ -1987,7 +2056,80 @@ slint::slint! {
                                 }
                             }
 
-                            // Grouped 9-page navigation (Scheme A approved, scrollable when window is short)
+                            // Compact single-row quick-action bar (direct launch, zero extra sidebar rows)
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: c-surface;
+                                border-width: 1px;
+                                border-color: c-line-soft;
+                                HorizontalLayout {
+                                    padding: 3px;
+                                    spacing: 3px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 5px;
+                                        background: qa-tr.has-hover ? c-accent-hover : c-accent-soft;
+                                        HorizontalLayout {
+                                            padding-left: 8px; padding-right: 8px;
+                                            spacing: 5px; alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Image {
+                                                    source: @image-url("../assets/icons/languages.svg");
+                                                    width: 13px; height: 13px;
+                                                    colorize: qa-tr.has-hover ? c-on-accent : c-accent-text;
+                                                }
+                                            }
+                                            Text {
+                                                text: is-zh ? "翻译" : "Translate";
+                                                font-size: 12px; font-weight: 500;
+                                                color: qa-tr.has-hover ? c-on-accent : c-accent-text;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        qa-tr := TouchArea { mouse-cursor: pointer; clicked => { open-popup(); } }
+                                    }
+                                    Rectangle {
+                                        width: 26px; height: 26px;
+                                        border-radius: 5px;
+                                        background: qa-vb.has-hover ? c-hover : transparent;
+                                        Image {
+                                            source: @image-url("../assets/icons/book-open.svg");
+                                            width: 14px; height: 14px;
+                                            x: 6px; y: 6px;
+                                            colorize: qa-vb.has-hover ? c-fg : c-fg2;
+                                        }
+                                        qa-vb := TouchArea { mouse-cursor: pointer; clicked => { open-vocab(); } }
+                                    }
+                                    Rectangle {
+                                        width: 26px; height: 26px;
+                                        border-radius: 5px;
+                                        background: qa-ot.has-hover ? c-hover : transparent;
+                                        Image {
+                                            source: @image-url("../assets/icons/scan-text.svg");
+                                            width: 14px; height: 14px;
+                                            x: 6px; y: 6px;
+                                            colorize: qa-ot.has-hover ? c-fg : c-fg2;
+                                        }
+                                        qa-ot := TouchArea { mouse-cursor: pointer; clicked => { trigger-ocr-translate(); } }
+                                    }
+                                    Rectangle {
+                                        width: 26px; height: 26px;
+                                        border-radius: 5px;
+                                        background: qa-oc.has-hover ? c-hover : transparent;
+                                        Image {
+                                            source: @image-url("../assets/icons/camera.svg");
+                                            width: 14px; height: 14px;
+                                            x: 6px; y: 6px;
+                                            colorize: qa-oc.has-hover ? c-fg : c-fg2;
+                                        }
+                                        qa-oc := TouchArea { mouse-cursor: pointer; clicked => { trigger-ocr(); } }
+                                    }
+                                }
+                            }
+
+                            // Grouped 9-page navigation (scrollable when window is short)
                             Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
@@ -2190,46 +2332,6 @@ slint::slint! {
                                                         accent: c-accent; line-strong: c-line-strong;
                                                         toggled => { changed(); }
                                                     }
-                                                }
-                                            }
-                                        }
-
-                                        Card {
-                                            bg: c-surface; bd: c-line-soft;
-                                            SectionHeader { title: is-zh ? "常用入口" : "Quick actions"; fg: c-fg; fg3: c-fg3; }
-                                            HorizontalLayout {
-                                                padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 14px; spacing: 8px;
-                                                PButton {
-                                                    horizontal-stretch: 1; text: is-zh ? "输入翻译" : "Input";
-                                                    is-dark: is-dark; fg: c-fg; fg2: c-fg2; fg3: c-fg3; fg4: c-fg4;
-                                                    raised: c-raised; sunken: c-sunken; hover-bg: c-hover; press-bg: c-press;
-                                                    line: c-line; line-soft: c-line-soft; accent: c-accent; accent-hover: c-accent-hover;
-                                                    on-accent: c-on-accent; danger-text: c-danger-text; danger-soft: c-danger-soft;
-                                                    clicked => { open-popup(); }
-                                                }
-                                                PButton {
-                                                    horizontal-stretch: 1; text: is-zh ? "截图翻译" : "OCR Translate";
-                                                    is-dark: is-dark; fg: c-fg; fg2: c-fg2; fg3: c-fg3; fg4: c-fg4;
-                                                    raised: c-raised; sunken: c-sunken; hover-bg: c-hover; press-bg: c-press;
-                                                    line: c-line; line-soft: c-line-soft; accent: c-accent; accent-hover: c-accent-hover;
-                                                    on-accent: c-on-accent; danger-text: c-danger-text; danger-soft: c-danger-soft;
-                                                    clicked => { trigger-ocr-translate(); }
-                                                }
-                                                PButton {
-                                                    horizontal-stretch: 1; text: is-zh ? "截图识字" : "OCR Text";
-                                                    is-dark: is-dark; fg: c-fg; fg2: c-fg2; fg3: c-fg3; fg4: c-fg4;
-                                                    raised: c-raised; sunken: c-sunken; hover-bg: c-hover; press-bg: c-press;
-                                                    line: c-line; line-soft: c-line-soft; accent: c-accent; accent-hover: c-accent-hover;
-                                                    on-accent: c-on-accent; danger-text: c-danger-text; danger-soft: c-danger-soft;
-                                                    clicked => { trigger-ocr(); }
-                                                }
-                                                PButton {
-                                                    horizontal-stretch: 1; text: is-zh ? "生词本" : "Vocabulary";
-                                                    is-dark: is-dark; fg: c-fg; fg2: c-fg2; fg3: c-fg3; fg4: c-fg4;
-                                                    raised: c-raised; sunken: c-sunken; hover-bg: c-hover; press-bg: c-press;
-                                                    line: c-line; line-soft: c-line-soft; accent: c-accent; accent-hover: c-accent-hover;
-                                                    on-accent: c-on-accent; danger-text: c-danger-text; danger-soft: c-danger-soft;
-                                                    clicked => { open-vocab(); }
                                                 }
                                             }
                                         }

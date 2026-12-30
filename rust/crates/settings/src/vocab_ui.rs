@@ -61,6 +61,8 @@ slint::slint! {
         in-out property <bool> is-zh: false;
         in-out property <bool> is-maximized: false;
         in-out property <bool> pinned: false;
+        in-out property <bool> right-pane-open: true;
+        in-out property <length> right-pane-width: 320px;
 
         property <color> c-app: is-dark ? #121416 : #f5f7f9;
         property <color> c-surface: is-dark ? #191c1f : #ffffff;
@@ -86,7 +88,7 @@ slint::slint! {
         property <color> c-ok-text: is-dark ? #70ca9c : #176e4a;
 
         in-out property <string> summary-text: "0 vocab · 0 starred";
-        in-out property <[string]> scope-labels: ["All entries", "Vocabulary", "Starred ★", "Words", "Phrases", "Sentences"];
+        in-out property <[string]> scope-labels: ["Vocabulary", "Starred ★", "Words", "Phrases", "Sentences"];
         in-out property <[string]> mastery-filter-labels: ["All status", "New", "Learning", "Mastered"];
         in-out property <[string]> mastery-labels: ["New", "Learning", "Mastered"];
         in-out property <[string]> kind-labels: ["Word", "Phrase", "Sentence"];
@@ -95,7 +97,7 @@ slint::slint! {
         in-out property <string> search-query: "";
         in-out property <[VocabRow]> rows: [];
         in-out property <int> selected-id: -1;
-        in-out property <[string]> scope-counts: ["0", "0", "0", "0", "0", "0"];
+        in-out property <[string]> scope-counts: ["0", "0", "0", "0", "0"];
         in-out property <string> toast-text: "";
 
         // Dictionary mode
@@ -146,6 +148,8 @@ slint::slint! {
         in-out property <bool> add-starred: false;
 
         callback toggle-pin();
+        callback toggle-right-pane();
+        callback save-pane-state(int, bool);
         callback minimize-window();
         callback toggle-maximize();
         callback close-window();
@@ -173,6 +177,7 @@ slint::slint! {
             width: 100%; height: 100%; background: c-app;
 
             VerticalLayout {
+                x: 0px; y: 0px; width: 100%; height: 100%;
                 // 32px frameless title bar (NO divider line underneath!)
                 Rectangle {
                     height: 32px; background: c-app;
@@ -183,6 +188,20 @@ slint::slint! {
                                 padding-left: 12px; spacing: 8px; alignment: start;
                                 Image { source: @image-url("../assets/app-mark-16.svg"); width: 16px; height: 16px; y: 8px; }
                                 Text { text: is-zh ? "Translate · 生词本 & 收藏" : "Translate · Vocabulary & Stars"; font-size: 12px; color: c-fg3; vertical-alignment: center; }
+                            }
+                        }
+                        // Right word-preview pane toggle (matches panel-right icon)
+                        Rectangle {
+                            width: 36px; height: 32px;
+                            background: right-pane-open ? c-accent-soft : (rp-ta.has-hover ? c-hover : transparent);
+                            Image {
+                                source: @image-url("../assets/icons/panel-right.svg");
+                                width: 13px; height: 13px; x: 11.5px; y: 9.5px;
+                                colorize: right-pane-open ? c-accent-text : c-fg3;
+                            }
+                            rp-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { toggle-right-pane(); }
                             }
                         }
                         // Pin toggle (default unpinned; raises to front on open)
@@ -332,10 +351,10 @@ slint::slint! {
 
                     Rectangle { width: 1px; background: c-line-soft; }
 
-                    // Center list column (slightly wider than right showcase pane)
+                    // Center list column (stretches cleanly when right pane collapses or resizes)
                     Rectangle {
-                        horizontal-stretch: 13;
-                        min-width: 280px;
+                        horizontal-stretch: 1;
+                        min-width: 240px;
                         clip: true;
                         background: c-app;
                         VerticalLayout {
@@ -692,13 +711,40 @@ slint::slint! {
                         }
                     }
 
-                    Rectangle { width: 1px; background: c-line-soft; }
+                    // Draggable vertical splitter between center list and right word preview
+                    if right-pane-open: Rectangle {
+                        width: 7px;
+                        background: transparent;
+                        Rectangle {
+                            x: split-ta.pressed || split-ta.has-hover ? 2px : 3px;
+                            width: split-ta.pressed || split-ta.has-hover ? 3px : 1px;
+                            height: 100%;
+                            border-radius: split-ta.pressed || split-ta.has-hover ? 1.5px : 0px;
+                            background: split-ta.pressed || split-ta.has-hover ? c-accent : c-line-soft;
+                        }
+                        split-ta := TouchArea {
+                            mouse-cursor: col-resize;
+                            moved => {
+                                if self.pressed {
+                                    let max-w = max(220px, root.width - 424px);
+                                    root.right-pane-width = clamp(
+                                        root.right-pane-width - (self.mouse-x - self.pressed-x),
+                                        220px,
+                                        max-w
+                                    );
+                                }
+                            }
+                            pointer-event(ev) => {
+                                if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                    root.save-pane-state(Math.round(root.right-pane-width / 1px), root.right-pane-open);
+                                }
+                            }
+                        }
+                    }
 
-                    // Right Pane: Compact Word Showcase Card (slightly narrower than center list)
-                    Rectangle {
-                        horizontal-stretch: 10;
-                        min-width: 256px;
-                        max-width: 420px;
+                    // Right Pane: Resizable & Collapsible Word Showcase Card
+                    if right-pane-open: Rectangle {
+                        width: clamp(root.right-pane-width, 220px, max(220px, root.width - 424px));
                         clip: true;
                         background: c-surface;
 
@@ -1032,9 +1078,9 @@ fn apply_lang(ui: &VocabApp, st: &mut VocabState, zh: bool) {
     st.zh = zh;
     ui.set_is_zh(zh);
     let scopes = if zh {
-        vec!["全部条目", "生词本", "我的收藏 ★", "单词", "短语", "例句"]
+        vec!["生词本", "我的收藏 ★", "单词", "短语", "例句"]
     } else {
-        vec!["All entries", "Vocabulary", "Starred ★", "Words", "Phrases", "Sentences"]
+        vec!["Vocabulary", "Starred ★", "Words", "Phrases", "Sentences"]
     };
     ui.set_scope_labels(ModelRc::from(Rc::new(VecModel::from(
         scopes.into_iter().map(Into::into).collect::<Vec<_>>(),
@@ -1122,33 +1168,6 @@ fn trigger_online_lookup(ui: &VocabApp, st: &mut VocabState, q: &str) {
     send_host(json!({"type": "onlineLookup", "query": q, "seq": seq}));
 }
 
-fn auto_save_dict_entry(st: &mut VocabState, h: &RichDictEntry) -> bool {
-    if h.word.trim().is_empty() || h.translation.trim().is_empty() {
-        return false;
-    }
-    let key = format!("{}\n{}", h.source_tag, h.word);
-    let mut rich = entry_from_dict(
-        h,
-        &if st.zh {
-            format!("内置词典 · {}", h.source_tag)
-        } else {
-            format!("Dict · {}", h.source_tag)
-        },
-    );
-    if let Some(ex) = st.online_examples.get(&key) {
-        rich.source_tag = if st.zh {
-            format!("在线 · {}", h.source_tag)
-        } else {
-            format!("Online · {}", h.source_tag)
-        };
-        if !ex.is_empty() {
-            rich.examples = ex.clone();
-        }
-    }
-    // Preserve any existing starred/mastery/note; ensure in_vocab = true.
-    st.db.upsert_rich(&rich, Some(true), None).is_ok()
-}
-
 fn should_auto_lookup(q: &str) -> bool {
     let t = q.trim();
     if t.is_empty() {
@@ -1166,7 +1185,6 @@ fn update_stats(ui: &VocabApp, st: &VocabState) {
         };
         ui.set_summary_text(sum.into());
         ui.set_scope_counts(ModelRc::from(Rc::new(VecModel::from(vec![
-            stats.total.to_string().into(),
             stats.in_vocab.to_string().into(),
             stats.starred.to_string().into(),
             stats.words.to_string().into(),
@@ -1284,11 +1302,34 @@ fn reload_dict(ui: &VocabApp, st: &mut VocabState) {
     } else {
         st.dict.search_rich(&q, 16)
     };
-    if !q.is_empty() && st.online_query == q && !st.online_hits.is_empty() {
-        let mut merged = st.online_hits.clone();
-        for h in hits.drain(..) {
-            merged.push(h);
+    if !q.is_empty() {
+        let mut merged: Vec<RichDictEntry> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let push_unique = |list: &mut Vec<RichDictEntry>, seen: &mut std::collections::HashSet<String>, h: RichDictEntry| {
+            let key = format!("{}\n{}", h.word.trim().to_ascii_lowercase(), h.source_tag.trim());
+            if seen.insert(key) {
+                list.push(h);
+            }
+        };
+        if st.online_query == q {
+            for h in &st.online_hits {
+                push_unique(&mut merged, &mut seen, h.clone());
+            }
         }
+        // Check local dict cache (previously online-fetched unseen nouns — NOT in user's vocab book)
+        for c in st.db.search_dict_cache(&q, 12) {
+            let k = format!("{}\n{}", c.entry.source_tag, c.entry.word);
+            if !c.examples.is_empty() {
+                st.online_examples.entry(k).or_insert(c.examples);
+            }
+            push_unique(&mut merged, &mut seen, c.entry);
+        }
+        for h in hits.drain(..) {
+            push_unique(&mut merged, &mut seen, h);
+        }
+        // Sort exact case-insensitive headword matches first while preserving relative source order
+        let q_low = q.to_ascii_lowercase();
+        merged.sort_by_key(|h| if h.word.trim().to_ascii_lowercase() == q_low { 0 } else { 1 });
         hits = merged;
     }
     st.dict_hits = hits;
@@ -1420,12 +1461,11 @@ fn reload(ui: &VocabApp, st: &mut VocabState) {
     let zh = st.zh;
     update_stats(ui, st);
     let scope = match ui.get_scope_idx() {
-        1 => "vocab",
-        2 => "starred",
-        3 => "word",
-        4 => "phrase",
-        5 => "sentence",
-        _ => "all",
+        1 => "starred",
+        2 => "word",
+        3 => "phrase",
+        4 => "sentence",
+        _ => "vocab",
     };
     let mastery = match ui.get_mastery_filter() {
         1 => "new",
@@ -1626,12 +1666,18 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
     }
 
     {
+        let (rw, ropen) = win_chrome::load_pane_state(&user_data, "vocab");
+        ui.set_right_pane_width((rw as f32).into());
+        ui.set_right_pane_open(ropen);
+    }
+
+    {
         let w = ui.as_weak();
         let ud = Some(user_data.clone());
         slint::Timer::single_shot(std::time::Duration::from_millis(25), move || {
             win_chrome::install_chrome_ex(win_chrome::ChromeOpts {
                 key: "vocab",
-                btn_w_dp: 160.0,
+                btn_w_dp: 196.0,
                 min_w_dp: 740,
                 min_h_dp: 380,
                 user_data: ud,
@@ -1646,6 +1692,24 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
             });
             // Raise to foreground once on open (NOT permanently locked topmost; user toggles via Pin!)
             win_chrome::focus();
+        });
+    }
+
+    {
+        let ud = user_data.clone();
+        let w = ui.as_weak();
+        ui.on_toggle_right_pane(move || {
+            let Some(ui) = w.upgrade() else { return };
+            let next = !ui.get_right_pane_open();
+            ui.set_right_pane_open(next);
+            let rw = ui.get_right_pane_width().round() as i32;
+            win_chrome::save_pane_state(&ud, "vocab", rw, next);
+        });
+    }
+    {
+        let ud = user_data.clone();
+        ui.on_save_pane_state(move |rw, open| {
+            win_chrome::save_pane_state(&ud, "vocab", rw, open);
         });
     }
 
@@ -1732,14 +1796,8 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
                 g.dict_sel_idx = Some(0);
                 g.debounce_gen += 1;
                 reload_dict(&ui, &mut g);
-                if !cur_q.is_empty() {
-                    if let Some(first) = g.dict_hits.first().cloned() {
-                        if auto_save_dict_entry(&mut g, &first) {
-                            reload_dict(&ui, &mut g);
-                        }
-                    } else if g.auto_online_attempted != cur_q || !ui.get_online_loading() {
-                        trigger_online_lookup(&ui, &mut g, &cur_q);
-                    }
+                if !cur_q.is_empty() && g.dict_hits.is_empty() && (g.auto_online_attempted != cur_q || !ui.get_online_loading()) {
+                    trigger_online_lookup(&ui, &mut g, &cur_q);
                 }
             }
         });
@@ -1801,12 +1859,6 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
                 let mut g = st.lock();
                 let i = idx.max(0) as usize;
                 g.dict_sel_idx = Some(i);
-                if let Some(h) = g.dict_hits.get(i).cloned() {
-                    if auto_save_dict_entry(&mut g, &h) {
-                        reload_dict(&ui, &mut g);
-                        return;
-                    }
-                }
                 sync_dict_detail(&ui, &g);
             }
         });
@@ -1823,11 +1875,6 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
                 let mut g = st.lock();
                 g.dict_sel_idx = Some(0);
                 reload_dict(&ui, &mut g);
-                if let Some(first) = g.dict_hits.first().cloned() {
-                    if auto_save_dict_entry(&mut g, &first) {
-                        reload_dict(&ui, &mut g);
-                    }
-                }
             }
         });
     }
@@ -2154,8 +2201,8 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
                                     let stag = item.get("sourceTag").and_then(Value::as_str).unwrap_or("Online").to_string();
                                     let ex = item.get("examples").and_then(Value::as_str).unwrap_or("").to_string();
                                     if !word.is_empty() {
-                                        ex_map.insert(format!("{stag}\n{word}"), ex);
-                                        list.push(RichDictEntry {
+                                        ex_map.insert(format!("{stag}\n{word}"), ex.clone());
+                                        let entry = RichDictEntry {
                                             word,
                                             phonetic: item.get("phonetic").and_then(Value::as_str).unwrap_or("").to_string(),
                                             translation: item.get("translation").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -2163,17 +2210,16 @@ pub fn run(user_data: PathBuf, dark: bool, zh: bool) -> Result<(), slint::Platfo
                                             source_tag: stag,
                                             is_zh: item.get("isZh").and_then(Value::as_bool).unwrap_or(false),
                                             ..Default::default()
-                                        });
+                                        };
+                                        // Cache unseen online results in local dict_cache (does NOT add to 生词本!)
+                                        let _ = g.db.upsert_dict_cache(&entry, &ex);
+                                        list.push(entry);
                                     }
                                 }
                             }
                             g.online_query = q;
-                            let first_online = list.first().cloned();
                             g.online_hits = list;
-                            g.online_examples = ex_map;
-                            if let Some(ref first) = first_online {
-                                auto_save_dict_entry(&mut g, first);
-                            }
+                            g.online_examples.extend(ex_map);
                             g.dict_sel_idx = Some(0);
                             if g.online_hits.len() > 1 {
                                 ui.set_dict_expanded(true);

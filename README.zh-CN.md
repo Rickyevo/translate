@@ -15,7 +15,7 @@
 [![平台](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4)](#运行要求)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[**下载 v0.3.1**](https://github.com/Rickyevo/translate/releases/latest) ·
+[**下载 v0.3.2**](https://github.com/Rickyevo/translate/releases/latest) ·
 [快速开始](#快速开始) ·
 [核心功能](#核心功能) ·
 [快捷键](#快捷键) ·
@@ -43,7 +43,7 @@
 | **多引擎对照弹窗** | 划词（`Alt+Q`）与输入（`Alt+W`）支持 **Bing 词典、Google、Bing、腾讯 TransMart、Yandex**（免 Key，自动跟随系统代理；Google 支持多源自动回退重试及「默认使用备用方案」开关）以及按需 **AI 翻译**（默认关闭自动调用，节省费用）。单词翻译统一渲染为词条卡片（音标、词性标签、加粗主释义与次要释义、词形与编号例句）。支持自定义引擎顺序、9 语言下拉选择与一键合并换行。 |
 | **文献翻译 & 多轮追问** | 主栏聚焦单份严谨学术译文与术语卡（一键存词）；同级 **追问栏** 基于原生多轮 `messages` 上下文（自动锚定原文与严谨译文，保留最近 12 条 / 6 轮，容易命中厂商前缀缓存），支持 Markdown 加粗、列表、行内代码渲染与划选复制。 |
 | **英语批改** | 对照中文原意生成 **修正版 / 更自然 / 更书面 / 更简短** 四个版本，附逐词红删绿增对照与简短修改说明，可一键收藏表达。 |
-| **770k 离线词典 & 独立生词本** | 基于 Windows 自带 `Cabinet.dll` LZMS 无损分块压缩全量 **ECDICT（770,611 词条）** + **CC-CEDICT**，配高频前缀索引与 6 块 LRU 缓存（整包仅约 **34.7 MiB**）。内置独立 SQLite（`winsqlite3.dll`，零外部软件依赖）：掌握度与星标收藏互不冲突，搜词自动入库，离线未命中自动联网查词，支持导出 CSV / Markdown。 |
+| **770k 离线词典 & 独立生词本** | 基于 Windows 自带 `Cabinet.dll` LZMS 无损分块压缩全量 **ECDICT（770,611 词条）** + **CC-CEDICT**，配高频前缀索引与 6 块 LRU 缓存（整包仅约 **34.7 MiB**）。内置独立 SQLite（`winsqlite3.dll`，零外部软件依赖）：掌握度与星标收藏互不冲突，手动存词自动补全音标与释义，离线未命中的新词联网查回后自动缓存至独立 `dict_cache` 表（不污染生词本），支持导出 CSV / Markdown。 |
 | **截图 OCR** | 调用系统内置 `Windows.Media.Ocr`（`Alt+S` 识字 / `Alt+D` 截图翻译），双语自动择优防纯英文误出中文，支持暗底反色与灰度预处理、按文本宽度自适应窗口、实时合并换行及 PDF 行尾断词连接。 |
 | **整洁设置与模型预设** | 重组为 9 个分组页面，全部快捷键支持自定义录制；浅深主题跟随系统，中/英/日/韩界面严格统一。内置 **DeepSeek、MiniMax、智谱 GLM、硅基流动、通义千问、Kimi、OpenRouter、OpenCode Go、Ollama、自定义**。 |
 

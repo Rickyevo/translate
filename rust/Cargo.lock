@@ -4102,7 +4102,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "translate-engine"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "base64",
  "indexmap",
@@ -4121,7 +4121,7 @@ dependencies = [
 
 [[package]]
 name = "translate-host"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "once_cell",
  "parking_lot",
@@ -4138,7 +4138,7 @@ dependencies = [
 
 [[package]]
 name = "translate-settings"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "parking_lot",
  "serde",
@@ -4150,7 +4150,7 @@ dependencies = [
 
 [[package]]
 name = "translate-shared"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "once_cell",
  "serde",
